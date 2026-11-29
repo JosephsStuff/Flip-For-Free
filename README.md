@@ -1,6 +1,6 @@
 # Flip for Free
 
-**Flip for Free** is a free eBay profit tracker for UK resellers. It signs in with your own eBay keys, takes off every eBay fee, postage label and packing cost, tracks bulk buys and time to sell, relists and reprices for you, and gives you UK Self Assessment figures. It runs on your PC, a free Oracle server or Docker.
+**Flip for Free** is a free eBay profit tracker for UK resellers. It signs in with your own eBay keys, takes off every eBay fee, postage label and packing cost, tracks bulk buys and time to sell, relists and reprices for you, crosslists to Shopify and CardTrader (and gets listings ready for Vinted), and gives you UK Self Assessment figures. It runs on your PC, a free Oracle server or Docker.
 
 **Website:** https://josephsstuff.github.io/Flip-For-Free/ · [Install guide](https://josephsstuff.github.io/Flip-For-Free/install.html) · [API](https://josephsstuff.github.io/Flip-For-Free/api.html) · [How it works](https://josephsstuff.github.io/Flip-For-Free/how-it-works.html) · [Contributing](CONTRIBUTING.md) · [Design decisions](docs/adr/README.md)
 
@@ -44,6 +44,9 @@
 - **Sources**: which places you buy from actually make money (spend, sell-through, profit, ROI, days to sell).
 - **Buyer map**: where your buyers are. Only the postcode district is stored (e.g. "SW1A"), never the full address.
 - **Other marketplaces**: record Vinted, Facebook, Depop, car boot or cash sales alongside eBay.
+- Sold price history for everything you've sold.
+
+**Crosslisting** (sell the same stock on more than one shop without it selling twice)
 - **Copy to Vinted**: on any item, get its eBay title, a cleaned-up description, the closest Vinted condition, a
   price that keeps the same take-home and its photos (as a zip), ready to paste into the Vinted app. Mark it as listed
   on Vinted and you're reminded to take it down there if it sells on eBay. Flip never signs in to or posts on Vinted:
@@ -58,7 +61,6 @@
   taken off its listings on the other shops, once per sale.
 - **Sales elsewhere update eBay**: when you record a sale from Vinted or anywhere else, Flip can lower the item's eBay
   listing quantity, or end it if none are left, so it can't sell twice.
-- Sold price history for everything you've sold.
 
 **Performance**
 - **Store health**: rolling 90-day sell-through rate, average sale price, days to sell and stale listings, each green or amber against targets you set.
