@@ -1,6 +1,16 @@
 # Flip for Free
 
-**Flip for Free** is a free eBay profit tracker for UK resellers. It signs in with your own eBay keys, takes off every eBay fee, postage label and packing cost, tracks bulk buys and time to sell, relists and reprices for you, and gives you UK Self Assessment figures. It runs on your PC, a free Oracle server or Docker.
+**Flip for Free** is a free eBay profit tracker and cross-listing tool for resellers. It signs in with your own eBay keys, takes off every eBay fee, postage label and packing cost to show what you really made, tracks bulk buys and time to sell, relists and reprices for you, and cross-lists to Vinted, CardTrader and Shopify while keeping stock in step. It works for sellers on any eBay site, in your own currency, with tax summaries for the UK, US, Germany, Australia and Canada. It runs on your PC or Mac, a free Oracle server or Docker.
+
+<p align="center">
+  <img src="docs/shots/dashboard.webp" alt="Flip for Free dashboard: true profit, what buyers paid, what eBay took and where the money went" width="820">
+</p>
+<p align="center">
+  <img src="docs/shots/phone-dashboard.webp" alt="Dashboard on a phone" width="190">
+  <img src="docs/shots/phone-sales.webp" alt="Sales as cards on a phone" width="190">
+  <img src="docs/shots/phone-notifications.webp" alt="One-line notifications on a phone, swipe to dismiss" width="190">
+  <img src="docs/shots/phone-inventory.webp" alt="Inventory on a phone" width="190">
+</p>
 
 **Website:** https://josephsstuff.github.io/Flip-For-Free/ · [Install guide](https://josephsstuff.github.io/Flip-For-Free/install.html) · [API](https://josephsstuff.github.io/Flip-For-Free/api.html) · [How it works](https://josephsstuff.github.io/Flip-For-Free/how-it-works.html) · [Contributing](CONTRIBUTING.md) · [Design decisions](docs/adr/README.md)
 
@@ -43,6 +53,9 @@
 - Cost breakdown: inventory bought, cost of goods sold, fees, ads, postage, packaging and refunds.
 - **Sources**: which places you buy from actually make money (spend, sell-through, profit, ROI, days to sell).
 - **Buyer map**: where your buyers are. Only the postcode district is stored (e.g. "SW1A"), never the full address.
+- Sold price history for everything you've sold.
+
+**Cross-listing** (Vinted, CardTrader, Shopify and more)
 - **Other marketplaces**: record Vinted, Facebook, Depop, car boot or cash sales alongside eBay.
 - **Copy to Vinted**: on any item, get its eBay title, a cleaned-up description, the closest Vinted condition, a
   price that keeps the same take-home and its photos (as a zip), ready to paste into the Vinted app. Mark it as listed
@@ -51,14 +64,15 @@
 - **CardTrader**: list a card from your inventory on CardTrader. Flip reads the set code in the title (LOB-124,
   SDY-006…) to find the right card in CardTrader's catalogue, shows the cheapest listings in the same condition, and
   fills in CardTrader's own fields (condition, language, 1st edition…). CardTrader orders come in as sales, converted
-  to pounds at the European Central Bank's daily rate.
+  to your currency at the European Central Bank's daily rate.
 - **Shopify**: turn an item into a Shopify product (title, description, price, stock, eBay photos) and bring Shopify
   orders in as sales. Connects with an app from Shopify's Dev Dashboard.
 - **Stock kept in step**: when something sells on eBay, CardTrader, Shopify or anywhere you record, that quantity is
   taken off its listings on the other shops, once per sale.
 - **Sales elsewhere update eBay**: when you record a sale from Vinted or anywhere else, Flip can lower the item's eBay
   listing quantity, or end it if none are left, so it can't sell twice.
-- Sold price history for everything you've sold.
+
+<p align="center"><img src="docs/shots/vinted.webp" alt="Copy to Vinted: title, description, condition, price and photos ready to paste" width="720"></p>
 
 **Performance**
 - **Store health**: rolling 90-day sell-through rate, average sale price, days to sell and stale listings, each green or amber against targets you set.
@@ -73,6 +87,13 @@
 - **Receipts**: attach a photo or PDF to any expense. Receipts are saved in a "Profit Tracker receipts" folder next to your database, so they sync with it.
 - **Import wizard**: upload a CSV of sold items, inventory, expenses or bulk purchases, check which column is which, then import.
 
+**Tax**
+- **UK (Self Assessment)**: the full SA103S page described below.
+- **US, Germany, Australia and Canada**: your year's figures laid out like Schedule C, the Anlage EÜR, the Australian
+  business schedule or the T2125, in that country's tax year, with its mileage rate and how close you are to the key
+  threshold (1099-K, Kleinunternehmer, GST, GST/HST).
+- **Every other eBay site**: profit and loss, expenses and mileage in your own currency to give your accountant.
+
 **UK tax (Self Assessment)**
 - Live SA103S figures for each tax year (6 April – 5 April), boxes 9–22, on the cash or accruals basis.
 - Checks whether the £1,000 trading allowance beats claiming expenses.
@@ -84,6 +105,26 @@
 - CSV export for your accountant.
 
 This is a record-keeping aid, not tax advice.
+
+**Your market, currency and time zone**
+- Choose the eBay site you sell on in **Settings → Market and currency**: money shows in that currency everywhere,
+  eBay links go to your site, and distances use miles or km. Pick a different currency if you like.
+- Your time zone comes from your browser the first time you sign in (handy in Docker or on a server), and you can
+  change it in **Settings → Preferences**.
+
+**Made for phones too**
+- Sales and inventory turn into cards on phones and tablets, so you never scroll sideways.
+- Notifications take one line each: tap to read, swipe away to dismiss.
+- Flip keeps your place on the last 3 pages you looked at (filters and how far down you'd scrolled).
+
+**Showcase mode**
+- Show someone around without showing your figures: **Settings → Showcase mode** switches your browser to a year
+  of fake data. Your own data, syncs and other devices carry on untouched.
+
+<p align="center">
+  <img src="docs/shots/tax-us.webp" alt="Schedule C summary for a US seller, in dollars" width="400">
+  <img src="docs/shots/insights.webp" alt="Insights: net profit, margin, ROI and weekly charts" width="400">
+</p>
 
 ## Install (Windows / Mac / Linux)
 1. Install Python 3.10+ from python.org. On Windows, tick "Add to PATH".
@@ -110,6 +151,13 @@ Follow the step-by-step guide at **https://josephsstuff.github.io/Flip-For-Free/
 Or tick *Install new versions automatically*. Your data is never in the app folder (the database and receipts are in the
 folder you chose on the setup page, and settings are in your user config folder), so updating can't lose your progress.
 The previous version is kept in your config folder under `updates/` in case you need to go back.
+
+- **Main release or beta**: under **Release channel**, pick *Beta* to try new features before everyone else
+  (a **BETA** tag shows by the logo). Switch back any time; your database is backed up first.
+- **Version numbers** are year.month.number, e.g. `2026.11.2`: a bigger number is always newer.
+- **Urgent updates**: if a release fixes a security problem, Flip shows a banner on every page until you've updated.
+
+<p align="center"><img src="docs/shots/settings-updates.webp" alt="Settings, Updates: version, release channel and check for updates" width="420"></p>
 
 **Your data:** **Settings → Your data** lets you download a complete copy of your database at any time, or restore one.
 That's also how you move Flip for Free between your computer and a server.
