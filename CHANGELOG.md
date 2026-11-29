@@ -1,6 +1,18 @@
 # Changelog
 
 ## 2026.11.2
+**Main release: everything new since 1.7.7**
+- Sell outside the UK: choose your eBay site and currency in Settings; tax summaries for the US, Germany, Australia
+  and Canada (the UK keeps Self Assessment); every other site gets profit tracking in its own currency.
+- Showcase mode: show someone around Flip with a year of fake data, without showing your own figures.
+- Urgent update alerts: a banner if a release fixes a security problem, until you've updated.
+- Notifications on phones: one line each, tap to read, swipe away to dismiss.
+- Keeps your place on the last 3 pages (scroll position and filters).
+- Phones and tablets: sales and inventory never need sideways scrolling; tidier date ranges.
+- Your time zone comes from your browser (Docker and servers), changeable in Settings.
+- Update checks see new releases within a minute; version numbers are now year.month.number.
+
+**This beta**
 - Time zone from your browser: in Docker or on a server (where the machine's clock is often UTC), Flip asks your
   browser which time zone you're in the first time you sign in, saves it, and uses it for "today", tax years and
   automation times. Change it any time in Settings → Preferences. On your own computer it keeps using the
