@@ -21,6 +21,9 @@
 - You only enter what eBay doesn't know: what you paid, where you bought it and where it's stored.
 
 **Automations** (run on their own every 30 minutes while the app is open; pause any time)
+- **Match the market**: when relisting, compare similar live eBay listings and move the price up or down towards
+  the typical price (never below your floor or cost, never more than a set % at a time). **Check market price** on any
+  listing shows the comps, your own sold prices and a suggested price you can apply in one tap.
 - **End & relist**: ends fixed-price Good 'Til Cancelled listings and relists them with a new item ID and fresh start date. Choose to do it just before eBay's 30-day auto-renew or after a listing is N days old. Set the hour it runs, a daily limit, and whether you approve each batch first. Exclude items, or give them their own floor price, from the item page. A daily digest says what relisted, what failed and why.
 - **Repricing**: cuts the price by a % on each relist for up to N cycles, never more than a maximum total drop, never below a minimum price and never below what you paid.
 - **Delayed promotion**: adds a Promoted Listings (cost per sale) ad only after an item has gone unsold for N days.

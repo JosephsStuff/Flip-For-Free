@@ -90,11 +90,12 @@
   {% if tts %}<p class="small">{{ icon('clock', 'sm') }} {% if tts.kind == 'multi' %}{% if tts.every_days %}One sells every <b>{{ '%.1f'|format(tts.every_days) }} days</b> ({{ tts.units }} sold over {{ '%.0f'|format(tts.listed_days) }} days listed){% if tts.sell_out_days %}; the {{ tts.stock_left }} left should sell in about {{ '%.0f'|format(tts.sell_out_days) }} days{% endif %}.{% else %}No sales yet after {{ '%.0f'|format(tts.listed_days) }} days listed.{% endif %}
     {% elif tts.sold %}Sold <b>{{ '%.0f'|format(tts.days) }} days</b> after it was first listed.{% else %}Listed for <b>{{ '%.0f'|format(tts.days) }} days</b> so far.{% endif %}</p>{% endif %}
   <table class="data compact">
-    <thead><tr><th>Listing</th><th>Status</th><th>Started</th><th class="num">Price</th><th class="num">Watchers</th><th>Promoted</th></tr></thead>
+    <thead><tr><th>Listing</th><th>Status</th><th>Started</th><th class="num">Price</th><th class="num">Watchers</th><th>Promoted</th><th></th></tr></thead>
     <tbody>{% for l in listings %}
       <tr><td><a href="{{ l.url or ebay_item_url(l.legacy_item_id) }}" target="_blank" rel="noopener">#{{ l.legacy_item_id }} ↗</a>{% if l.relisted_from %} <small class="muted">relist of #{{ l.relisted_from }}</small>{% endif %}</td>
         <td>{{ l.status|replace('_', ' ') }}</td><td>{{ l.start_time|d }}</td><td class="num">{{ l.price|gbp }}</td>
-        <td class="num">{{ l.watch_count or 0 }}</td><td>{{ 'yes' if l.promoted else '' }}</td></tr>
+        <td class="num">{{ l.watch_count or 0 }}</td><td>{{ 'yes' if l.promoted else '' }}</td>
+        <td>{% if l.status == 'active' %}<a class="btn small ghost" href="{{ url_for('market_check', lid=l.legacy_item_id) }}">Check market price</a>{% endif %}</td></tr>
     {% endfor %}</tbody>
   </table>
 </section>

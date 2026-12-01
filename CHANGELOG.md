@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026.12.1
+- Match the market when relisting: Automations → End & relist → Price on each relist → "Match the market". Flip
+  compares similar live eBay listings (price plus postage, your country, same condition where possible), takes the
+  typical price and moves yours towards it, up as well as down, within your limits: your floor and cost, the most
+  you'll change per relist, and whether to allow increases. Too few similar listings: it cuts by your % instead (or
+  keeps the price). With "Review before relisting", the queue shows why each price was chosen, and the price you
+  approve is the one used.
+- Check market price: on any active listing (item page, or "Comps" in the relist preview) see the similar listings,
+  your own sold prices and a suggested price, and change the price on eBay in one tap.
+- Uses eBay's Browse API with your own app keys. eBay doesn't give apps other sellers' sold prices (Terapeak has no
+  API), so sold figures are your own sales.
+
 ## 2026.11.2
 **Main release: everything new since 1.7.7**
 - Sell outside the UK: choose your eBay site and currency in Settings; tax summaries for the US, Germany, Australia

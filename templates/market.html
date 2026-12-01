@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Market price · {{ L.title }}{% endblock %}
+{% block content %}
+<p class="crumbs">{% if L.item_id %}<a href="{{ url_for('item_detail', item_id=L.item_id) }}">← {{ L.title }}</a>{% else %}<a href="{{ url_for('automations') }}">← Automations</a>{% endif %}</p>
+<div class="pagehead">
+  <div>
+    <h1>Market price</h1>
+    <p class="muted">{{ L.title }} · <a href="{{ L.url or ebay_item_url(L.legacy_item_id) }}" target="_blank" rel="noopener">#{{ L.legacy_item_id }} ↗</a></p>
+  </div>
+  <a class="btn ghost" href="?refresh=1">{{ icon('repeat', 'sm') }} Check again</a>
+</div>
+
+{% if error %}<div class="flash warn">{{ icon('alert') }} eBay's search didn't answer: {{ error }}</div>{% endif %}
+{% if r and r.demo %}<div class="flash">{{ icon('info') }} Demo: these similar listings are made up.</div>{% endif %}
+
+{% if r %}{% set st = r.stats %}
+<div class="kpis three">
+  <div class="kpi"><span class="label">Your price</span><span class="value">{{ L.price|money }}</span>
+    <span class="sub">{% if r.your_postage %}+ {{ r.your_postage|money }} postage{% else %}free postage{% endif %}</span></div>
+  <div class="kpi"><span class="label">Typical price now</span><span class="value">{{ st.median|money if st.median else '—' }}</span>
+    <span class="sub">{% if st.count %}{{ st.count }} similar listings{% if st.p25 %}, most {{ st.p25|money }}–{{ st.p75|money }}{% endif %}, incl. postage{% else %}no close matches{% endif %}</span></div>
+  <div class="kpi"><span class="label">You've sold it for</span><span class="value">{{ r.own_sold.median|money if r.own_sold.median else '—' }}</span>
+    <span class="sub">{% if r.own_sold.count %}median of {{ r.own_sold.count }} sale{{ 's' if r.own_sold.count != 1 }} in the last year{% else %}no sales in the last year{% endif %}</span></div>
+</div>
+
+<section class="card">
+  <h2>Suggested price</h2>
+  {% if new %}
+    <p>Change to <b>{{ new|money }}</b> ({{ '+' if new > L.price }}{{ '%.0f'|format((new - L.price) / L.price * 100) }}%): {{ why }}.</p>
+    <form method="post" action="{{ url_for('listing_set_price', lid=L.legacy_item_id) }}" class="row" style="align-items:flex-end">
+      <label>New price ({{ cur|trim }})<input name="price" class="money" inputmode="decimal" value="{{ '%.2f'|format(new) }}" style="max-width:140px"></label>
+      <button class="btn" onclick="return confirm('Change the price on eBay to ' + this.form.price.value + ' now?')">Change price on eBay</button>
+    </form>
+  {% else %}<p>Keep it at {{ L.price|money }}: {{ why or 'not enough similar listings to suggest a change' }}.</p>{% endif %}
+  <p class="hint">Uses your relist settings: aim {{ '%+g'|format(cfg.market_offset_pct) }}% from the typical price, move at most {{ '%g'|format(cfg.max_change_pct) }}% at a time{{ '' if cfg.allow_increase else ', never up' }}, and never below {{ floor|money }} (your floor). Searched for "{{ r.query }}"{% if r.condition %} in {{ r.condition }} condition{% endif %}. Checked {{ r.checked_at|ago }}.</p>
+</section>
+
+<section class="card">
+  <h2>Similar listings on eBay now ({{ r.comps|length }})</h2>
+  {% if r.comps %}
+  <div class="tablewrap"><table class="data compact stack-sm fit">
+    <thead><tr><th>Listing</th><th>Condition</th><th class="num">Price</th><th class="num">With postage</th></tr></thead>
+    <tbody>{% for c in r.comps %}
+      <tr class="{{ 'muted' if c.outlier }}"><td class="title" data-label="Listing">{% if c.url %}<a href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.title }} ↗</a>{% else %}{{ c.title }}{% endif %}{% if c.outlier %} <span class="pill">left out: unusual price</span>{% endif %}</td>
+        <td data-label="Condition">{{ c.condition or '—' }}</td><td class="num" data-label="Price">{{ c.price|money }}</td><td class="num" data-label="With postage"><b>{{ c.total|money }}</b></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No close matches. Try a clearer listing title (brand, model, size), or check again later.</p>{% endif %}
+  <p class="hint">Live fixed-price listings from eBay's search, in your country. Your own listings and anything priced very differently from the rest are left out. eBay doesn't share other sellers' sold prices with apps, so "sold" figures above are your own sales.</p>
+</section>
+{% endif %}
+{% endblock %}

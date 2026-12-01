@@ -404,6 +404,13 @@ CREATE TABLE IF NOT EXISTS automation_log (
 );
 
 -- Relists waiting for your approval (when "review before relisting" is on)
+-- Market price checks (eBay comps), cached for a day
+CREATE TABLE IF NOT EXISTS price_checks (
+    legacy_item_id TEXT PRIMARY KEY,
+    data           TEXT NOT NULL,       -- JSON from pricing.check
+    checked_at     TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS relist_queue (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     legacy_item_id TEXT,
@@ -449,6 +456,7 @@ MIGRATIONS = {
               ("manual_fees", "REAL"), ("shipped_at", "TEXT"), ("handling_cost", "REAL")],
     "mileage": [("dispatch_date", "TEXT"), ("drop_off_id", "INTEGER")],
     "notifications": [("dismissed", "INTEGER DEFAULT 0")],
+    "relist_queue": [("reason", "TEXT")],
     "bulk_buys": [("source", "TEXT"), ("location", "TEXT"), ("split_method", "TEXT DEFAULT 'even'")],
     "items": [("restock_url", "TEXT"), ("packaging_cost", "REAL"), ("handling_cost", "REAL"), ("written_off_at", "TEXT"), ("write_off_reason", "TEXT"), ("relist_exclude", "INTEGER DEFAULT 0"),
               ("relist_floor", "REAL"), ("vinted_listed_at", "TEXT"), ("vinted_url", "TEXT")],

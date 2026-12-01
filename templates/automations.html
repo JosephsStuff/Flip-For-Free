@@ -22,7 +22,7 @@
       <label class="switch"><input type="checkbox" name="enabled" value="1" {{ 'checked' if r.enabled }}> {{ 'On' if r.enabled else 'Off' }}</label>
     </div>
     {% if r.kind == 'relist' %}
-      <p class="muted small">Ends fixed-price "Good 'Til Cancelled" listings and relists them. Each relist gets a new item ID and a fresh start date, which can help search placement, while keeping the same inventory record. You can step the price down a little each time. eBay's normal listing limits and fees still apply.</p>
+      <p class="muted small">Ends fixed-price "Good 'Til Cancelled" listings and relists them. Each relist gets a new item ID and a fresh start date, which can help search placement, while keeping the same inventory record. Each time it can step the price down by a set %, or match the market: compare similar eBay listings and move the price up or down towards them, within your limits. eBay's normal listing limits and fees still apply.</p>
       <div class="grid3">
         <label>When to relist
           <select name="mode" onchange="this.closest('form').querySelectorAll('[data-mode]').forEach(e => e.hidden = e.dataset.mode !== this.value)">
@@ -33,6 +33,15 @@
         <label data-mode="age" {{ 'hidden' if r.cfg.mode != 'age' }}>Relist after (days)<input name="relist_after_days" inputmode="numeric" value="{{ r.cfg.relist_after_days }}"></label>
         <label>Preferred hour
           <select name="relist_hour"><option value="-1">Any time</option>{% for h in range(24) %}<option value="{{ h }}" {{ 'selected' if r.cfg.relist_hour == h }}>From {{ '%02d'|format(h) }}:00</option>{% endfor %}</select></label>
+        <label class="span3">Price on each relist
+          <select name="price_mode" onchange="this.closest('form').querySelectorAll('[data-price]').forEach(e => e.hidden = e.dataset.price !== this.value)">
+            <option value="drop" {{ 'selected' if r.cfg.price_mode != 'market' }}>Cut it by a set %</option>
+            <option value="market" {{ 'selected' if r.cfg.price_mode == 'market' }}>Match the market: compare similar eBay listings (can go up or down)</option>
+          </select></label>
+        <label data-price="market" {{ 'hidden' if r.cfg.price_mode != 'market' }}>Aim above (+) or below (−) the typical price (%)<input name="market_offset_pct" inputmode="decimal" value="{{ r.cfg.market_offset_pct }}"><small class="muted">0 = right on it; −3 = a little under to sell faster</small></label>
+        <label data-price="market" {{ 'hidden' if r.cfg.price_mode != 'market' }}>Biggest change per relist (%)<input name="max_change_pct" inputmode="decimal" value="{{ r.cfg.max_change_pct }}"><small class="muted">either way, 1–50</small></label>
+        <label class="check" data-price="market" {{ 'hidden' if r.cfg.price_mode != 'market' }}><input type="checkbox" name="allow_increase" value="1" {{ 'checked' if r.cfg.allow_increase }}> Raise prices when the market has gone up</label>
+        <label class="check span2" data-price="market" {{ 'hidden' if r.cfg.price_mode != 'market' }}><input type="checkbox" name="market_fallback_drop" value="1" {{ 'checked' if r.cfg.market_fallback_drop }}> If there aren't enough similar listings, cut by the % below instead</label>
         <label>Cut price by (% each relist)<input name="price_drop_pct" inputmode="decimal" value="{{ r.cfg.price_drop_pct }}"><small class="muted">0 = keep the price</small></label>
         <label>Stop cutting after (relists)<input name="max_cycles" inputmode="numeric" value="{{ r.cfg.max_cycles }}"><small class="muted">up to 20; it keeps relisting at the last price</small></label>
         <label>Never more than (% below original)<input name="max_total_drop_pct" inputmode="decimal" value="{{ r.cfg.max_total_drop_pct }}"></label>
@@ -74,7 +83,8 @@
       <tr><td class="title">{% if c.item_id %}<a href="{{ url_for('item_detail', item_id=c.item_id) }}">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}</td>
         <td class="nowrap">{% if c.due %}<span class="pill warn">due now</span>{% else %}in {{ '%.0f'|format(c.hours_left) }} h{% endif %}</td>
         <td class="num">{{ c.price|gbp }}</td><td class="num">{{ c.new_price|gbp if c.new_price else 'same' }}</td><td class="num muted">{{ c.floor|gbp }}</td>
-        <td>{% if c.skip %}<span class="pill">skip: {{ c.skip }}</span>{% elif c.status == 'relist_failed' %}<span class="pill err">retrying failed relist</span>{% endif %}</td></tr>
+        <td>{% if c.skip %}<span class="pill">skip: {{ c.skip }}</span>{% elif c.status == 'relist_failed' %}<span class="pill err">retrying failed relist</span>{% endif %}
+          {% if r.cfg.price_mode == 'market' %}<span class="small muted">{{ c.price_reason }}</span> <a class="small" href="{{ url_for('market_check', lid=c.legacy_item_id) }}">Comps →</a>{% endif %}</td></tr>
     {% endfor %}</tbody>
     {% else %}
     <thead><tr><th>Listing</th><th class="num">Days unsold</th><th class="num">Price</th><th>When</th></tr></thead>
@@ -92,11 +102,12 @@
   <form method="post" action="{{ url_for('automation_queue') }}">
     <input type="hidden" name="rule_id" value="{{ r.id }}">
     <table class="data compact">
-      <thead><tr><th class="cb"></th><th>Listing</th><th class="num">Price now</th><th class="num">New price</th><th>Status</th></tr></thead>
+      <thead><tr><th class="cb"></th><th>Listing</th><th class="num">Price now</th><th class="num">New price</th><th>Why</th><th>Status</th></tr></thead>
       <tbody>{% for q in queue %}
         <tr><td class="cb">{% if q.status == 'pending' %}<input type="checkbox" name="ids" value="{{ q.id }}" aria-label="Select {{ q.title }}">{% endif %}</td>
           <td class="title">{% if q.item_id %}<a href="{{ url_for('item_detail', item_id=q.item_id) }}">{{ q.title }}</a>{% else %}{{ q.title }}{% endif %}</td>
           <td class="num">{{ q.price|gbp }}</td><td class="num">{{ q.new_price|gbp if q.new_price else 'same' }}</td>
+          <td class="small muted">{{ q.reason or '' }}{% if q.reason %} <a href="{{ url_for('market_check', lid=q.legacy_item_id) }}">Comps →</a>{% endif %}</td>
           <td><span class="pill {{ 'ok' if q.status == 'approved' else 'warn' }}">{{ q.status }}</span></td></tr>
       {% endfor %}</tbody>
     </table>

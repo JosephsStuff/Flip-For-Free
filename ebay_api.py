@@ -459,10 +459,26 @@ class EbayClient:
             "condition_id": _tx(it, "ConditionID"), "condition": _tx(it, "ConditionDisplayName"),
             "condition_note": _tx(it, "ConditionDescription"),
             "category": _tx(it, "PrimaryCategory/CategoryName"),
+            "category_id": _tx(it, "PrimaryCategory/CategoryID"),
+            "postage": _first_postage(it),
             "pictures": [p.text for p in it.findall(f"{ns}PictureDetails/{ns}PictureURL") if p.text],
             "specifics": specifics, "price": float(_tx(it, "SellingStatus/CurrentPrice") or 0),
             "quantity_available": max(qty - sold, 0), "quantity_sold": sold,
         }
+
+    def set_price(self, legacy_id: str, price: float) -> None:
+        """Change a fixed-price listing's price."""
+        self.trading("ReviseInventoryStatus", f"<InventoryStatus><ItemID>{escape(legacy_id)}</ItemID>"
+                                              f"<StartPrice>{price:.2f}</StartPrice></InventoryStatus>")
+
+    def browse_search(self, params: dict) -> dict:
+        """Search active eBay listings (Browse API, with the app's own token: no seller permission needed)."""
+        r = requests.get(f"{self.env['api']}/buy/browse/v1/item_summary/search", params=params, timeout=TIMEOUT,
+                         headers={"Authorization": f"Bearer {self.app_token()}", "Accept": "application/json",
+                                  "X-EBAY-C-MARKETPLACE-ID": self.marketplace})
+        if r.status_code != 200:
+            raise EbayError(f"eBay search failed ({r.status_code}): {r.text[:300]}")
+        return r.json()
 
     def listing_quantity(self, legacy_id: str) -> tuple[int, int]:
         """(available, sold) for a fixed-price listing."""
@@ -497,6 +513,18 @@ class EbayClient:
         if not new_id:
             raise EbayError("Relist succeeded but eBay returned no new item ID.")
         return new_id
+
+
+def _first_postage(it) -> float:
+    """Cheapest domestic postage the buyer pays on one of your listings (0 if free or unknown)."""
+    ns = f"{{{TRADING_NS}}}"
+    costs = []
+    for o in it.findall(f"{ns}ShippingDetails/{ns}ShippingServiceOptions"):
+        try:
+            costs.append(float(_tx(o, "ShippingServiceCost") or 0))
+        except ValueError:
+            pass
+    return min(costs) if costs else 0.0
 
 
 def _tx(el, path):

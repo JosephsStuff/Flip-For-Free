@@ -17,6 +17,7 @@ import taxcalc
 from common import (PERIODS, closed_guard, closed_years, demo_active, login_required, parse_float, parse_int, parse_money,
                     period_range, sales_where, tax_year_label, tax_year_of)
 from db import Settings, add_event, connect, now_iso, write_lock
+from ebay_api import EbayClient, EbayError
 from markets import money as fmt_money
 
 CHANNELS = ["eBay", "Vinted", "CardTrader", "Shopify", "Facebook Marketplace", "Depop", "Etsy", "Amazon", "Gumtree",
@@ -745,6 +746,10 @@ def register(app):  # noqa: C901  (one place to see every route)
                 cfg["max_per_day"] = min(max(cfg["max_per_day"], 1), 200)
                 cfg["max_cycles"] = min(max(cfg["max_cycles"], 0), 20)
                 cfg["mode"] = "age" if request.form.get("mode") == "age" else "renewal"
+                cfg["price_mode"] = "market" if request.form.get("price_mode") == "market" else "drop"
+                off = parse_float(request.form.get("market_offset_pct"))
+                cfg["market_offset_pct"] = min(max(off, -50.0), 50.0) if off is not None else 0.0
+                cfg["max_change_pct"] = min(max(cfg["max_change_pct"], 1.0), 50.0)
             with write_lock():
                 conn.execute("UPDATE automation_rules SET enabled=?, config=? WHERE id=?",
                              (1 if request.form.get("enabled") else 0, json.dumps(cfg), rule_id))
@@ -754,6 +759,57 @@ def register(app):  # noqa: C901  (one place to see every route)
         flash("Automation saved." + (" It's on and will run automatically every 30 minutes."
                                      if request.form.get("enabled") else " It's switched off."), "ok")
         return redirect(url_for("automations"))
+
+    @app.route("/listings/<lid>/market")
+    @login_required
+    def market_check(lid):
+        """Similar eBay listings right now, your own sales of it, and a suggested price."""
+        import pricing
+        conn = connect()
+        try:
+            L = conn.execute("SELECT * FROM listings WHERE legacy_item_id=?", (lid,)).fetchone()
+            if not L:
+                abort(404)
+            L = dict(L)
+            error = None
+            try:
+                result = pricing.check(conn, L, refresh=bool(request.args.get("refresh")))
+            except EbayError as e:
+                result, error = None, str(e)[:300]
+            rule = conn.execute("SELECT * FROM automation_rules WHERE kind='relist'").fetchone()
+            cfg = automation.rule_config(rule) if rule else dict(automation.DEFAULTS["relist"])
+            cfg = {**cfg, "price_mode": "market"}
+            new, floor, why = automation.plan_price(conn, L, cfg, fetch=False) if result else (None, 0, "")
+        finally:
+            conn.close()
+        return render_template("market.html", L=L, r=result, error=error, new=new, floor=floor, why=why, cfg=cfg)
+
+    @app.route("/listings/<lid>/price", methods=["POST"])
+    @login_required
+    def listing_set_price(lid):
+        """Change a listing's price on eBay now (from the market check page)."""
+        price = parse_float(request.form.get("price"))
+        conn = connect()
+        try:
+            L = conn.execute("SELECT * FROM listings WHERE legacy_item_id=?", (lid,)).fetchone()
+            if not L or not price or price <= 0:
+                abort(400)
+            if not demo_active():
+                try:
+                    EbayClient().set_price(lid, price)
+                except EbayError as e:
+                    flash(f"eBay didn't accept the new price: {str(e)[:200]}", "error")
+                    return redirect(url_for("market_check", lid=lid))
+            with write_lock():
+                conn.execute("UPDATE listings SET price=?, updated_at=? WHERE legacy_item_id=?", (price, now_iso(), lid))
+                add_event(conn, L["item_id"], "price", f"Price changed to {markets.money(price)} "
+                          f"(was {markets.money(L['price'])}) after a market check", lid)
+                conn.commit()
+        finally:
+            conn.close()
+        flash(f"Price changed to {markets.money(price)} on eBay." if not demo_active()
+              else f"Demo: price would change to {markets.money(price)}.", "ok")
+        return redirect(url_for("market_check", lid=lid))
 
     @app.route("/automations/pause", methods=["POST"])
     @login_required

@@ -28,7 +28,12 @@ DEFAULTS = {
         "relist_after_days": 30,       # age mode: relist once a listing is this many days old
         "min_age_days": 0,             # only relist listings at least this old
         "relist_hour": -1,             # preferred hour of day (0-23) to relist; -1 = any time
+        "price_mode": "drop",          # "drop": cut by price_drop_pct; "market": match similar eBay listings
         "price_drop_pct": 5.0,         # cut price by this % on each relist (0 = keep price)
+        "market_offset_pct": 0.0,      # market mode: aim this % above (+) or below (-) the typical price
+        "max_change_pct": 15.0,        # market mode: move the price at most this % per relist, either way
+        "allow_increase": True,        # market mode: raise the price when the market has gone up
+        "market_fallback_drop": True,  # market mode: too few similar listings -> use the % cut instead
         "max_cycles": 20,              # stop cutting the price after this many relists
         "max_total_drop_pct": 25.0,    # never go below original price minus this %
         "min_price": 0.0,              # never go below this price (your currency, 0 = no fixed floor)
@@ -104,8 +109,9 @@ def _item_cost(conn, item_id):
     return item_unit_costs(conn).get(item_id)
 
 
-def relist_candidates(conn, cfg, now=None, horizon_hours=None):
-    """Listings the relist rule will act on. With horizon_hours, also those due within that window."""
+def relist_candidates(conn, cfg, now=None, horizon_hours=None, fetch=False):
+    """Listings the relist rule will act on. With horizon_hours, also those due within that window.
+    fetch=True (when actually relisting) runs a fresh market check for due listings in market mode."""
     now = now or datetime.now(timezone.utc)
     window = horizon_hours if horizon_hours is not None else cfg["hours_before_renew"]
     out = []
@@ -138,15 +144,17 @@ def relist_candidates(conn, cfg, now=None, horizon_hours=None):
             skip = "excluded on the item"
         if hours_left > window:
             continue
-        new_price, floor = plan_price(conn, L, cfg)
+        due = hours_left <= cfg["hours_before_renew"]
+        new_price, floor, reason = plan_price(conn, L, cfg, fetch=fetch and due and not skip)
         out.append({**L, "renew_at": renew.strftime("%Y-%m-%dT%H:%M:%SZ"), "hours_left": hours_left,
-                    "new_price": new_price, "floor": floor, "skip": skip,
-                    "due": hours_left <= cfg["hours_before_renew"]})
+                    "new_price": new_price, "floor": floor, "skip": skip, "price_reason": reason, "due": due})
     out.sort(key=lambda c: c["hours_left"])
     return out
 
 
-def plan_price(conn, L, cfg):
+def plan_price(conn, L, cfg, fetch=False):
+    """(new price or None to keep it, floor, reason). The floor is the highest of: original price minus the most
+    you'll drop, what you paid (if ticked), the rule's floor and the item's own floor."""
     cur = L["price"] or 0
     orig = L["original_price"] or cur
     floor = orig * (1 - (cfg["max_total_drop_pct"] or 0) / 100)
@@ -156,13 +164,31 @@ def plan_price(conn, L, cfg):
             floor = max(floor, cost)
     floor = max(floor, cfg.get("min_price") or 0, L.get("relist_floor") or 0)
     floor = round(floor, 2)
+    reason = ""
+    if cfg.get("price_mode") == "market":
+        import pricing
+        try:
+            result = pricing.check(conn, L, fetch=fetch)
+        except Exception as e:  # noqa: BLE001 - eBay search down: fall back below
+            result, reason = None, f"market check failed ({str(e)[:80]})"
+        if result is None and not fetch and not reason:
+            return None, floor, "price checked against the market when it relists"
+        new, why = pricing.suggest(L, result, cfg, floor)
+        enough = result and (result.get("stats") or {}).get("count", 0) >= pricing.MIN_COMPS
+        if enough:
+            return new, floor, why
+        reason = reason or why
+        if not cfg.get("market_fallback_drop", True):
+            return None, floor, reason
     drop = cfg["price_drop_pct"] or 0
     if (L.get("relist_count") or 0) >= cfg.get("max_cycles", 20):
         drop = 0
     if not drop or cur <= floor:
-        return None, floor
+        return None, floor, reason
     new = max(round(cur * (1 - drop / 100), 2), floor)
-    return (new if new < cur - 0.004 else None), floor
+    if reason:
+        reason += f"; cut by {drop:g}% instead"
+    return (new if new < cur - 0.004 else None), floor, reason
 
 
 def promote_candidates(conn, cfg, now=None, horizon_days=0):
@@ -268,7 +294,7 @@ def _run_relist(conn, client, rule, cfg, manual=False) -> str:
     left = cap - relisted_today(conn)
     if left <= 0:
         return f"Relist: today's limit of {cap} reached."
-    cands = [c for c in relist_candidates(conn, cfg) if c["due"]]
+    cands = [c for c in relist_candidates(conn, cfg, fetch=True) if c["due"]]
     if cfg.get("require_approval"):
         queued = 0
         approved = {r["legacy_item_id"] for r in conn.execute(
@@ -279,15 +305,18 @@ def _run_relist(conn, client, rule, cfg, manual=False) -> str:
             for c in cands:
                 if c["skip"] or c["legacy_item_id"] in known:
                     continue
-                conn.execute("""INSERT INTO relist_queue(legacy_item_id, title, price, new_price, created_at)
-                                VALUES (?,?,?,?,?)""", (c["legacy_item_id"], c["title"], c["price"], c["new_price"],
-                                                         now_iso()))
+                conn.execute("""INSERT INTO relist_queue(legacy_item_id, title, price, new_price, created_at, reason)
+                                VALUES (?,?,?,?,?,?)""", (c["legacy_item_id"], c["title"], c["price"], c["new_price"],
+                                                           now_iso(), c.get("price_reason") or None))
                 queued += 1
             if queued:
                 notify(conn, "automation", f"{queued} relist{'s' if queued != 1 else ''} waiting for your approval",
                        "Review them on the Automations page.", "/automations", key=f"queue-{now_iso()[:13]}")
             conn.commit()
-        cands = [c for c in cands if c["legacy_item_id"] in approved]
+        approved_price = {r["legacy_item_id"]: r["new_price"] for r in conn.execute(
+            "SELECT legacy_item_id, new_price FROM relist_queue WHERE status='approved'")}
+        cands = [{**c, "new_price": approved_price[c["legacy_item_id"]]}       # the price you approved
+                 for c in cands if c["legacy_item_id"] in approved]
         if not cands:
             return f"Relist: {queued} queued for approval."
     done = failed = skipped = 0
@@ -346,6 +375,8 @@ def _run_relist(conn, client, rule, cfg, manual=False) -> str:
                              "VALUES (?,?,?)", (new_id, rule_row["bulk_buy_id"], rule_row["unit_cost"]))
             change = (f" at {fmt_money(price)} (was {fmt_money(c['price'])})" if c["new_price"]
                       else f" at {fmt_money(price)}")
+            if c.get("price_reason") and cfg.get("price_mode") == "market":
+                change += f": {c['price_reason']}"
             conn.execute("UPDATE relist_queue SET status='done' WHERE legacy_item_id=? AND status='approved'", (lid,))
             add_event(conn, c["item_id"], "relisted", f"Relisted as #{new_id}{change}", new_id)
             _log(conn, rule["id"], lid, "relist", "ok", f"→ #{new_id}{change}")
