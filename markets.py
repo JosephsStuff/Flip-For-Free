@@ -236,6 +236,20 @@ def mileage_rate(year: int) -> float:
     return rates[max(known)]
 
 
+def terapeak_url(title: str, days: int = 90) -> str:
+    """eBay Product Research (Terapeak) sold results for this item, opened in your browser (you must be signed in to
+    eBay with Seller Hub). Uses the identifying words of the title, without seller filler like 'FREE POST'."""
+    from urllib.parse import urlencode
+
+    import pricing
+    words = " ".join(pricing.keywords(title, limit=8)) or (title or "")
+    d = SITES[site_id()]["domain"]
+    host = d if d.startswith("befr.") else "www." + d
+    q = urlencode({"marketplace": site_id().replace("_", "-"), "keywords": words, "dayRange": days,
+                   "tabName": "SOLD"})
+    return f"https://{host}/sh/research?{q}"
+
+
 def listing_url(item_id) -> str:
     d = SITES[site_id()]["domain"]
     return f"https://{d if d.startswith('befr.') else 'www.' + d}/itm/{item_id}"

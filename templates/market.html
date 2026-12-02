@@ -7,7 +7,8 @@
     <h1>Market price</h1>
     <p class="muted">{{ L.title }} · <a href="{{ L.url or ebay_item_url(L.legacy_item_id) }}" target="_blank" rel="noopener">#{{ L.legacy_item_id }} ↗</a></p>
   </div>
-  <a class="btn ghost" href="?refresh=1">{{ icon('repeat', 'sm') }} Check again</a>
+  <div class="row"><a class="btn ghost" href="{{ terapeak_url(L.title) }}" target="_blank" rel="noopener noreferrer" title="eBay Product Research (Terapeak): what this has sold for in the last 90 days. Opens eBay; you need to be signed in.">Sold prices (Terapeak) ↗</a>
+  <a class="btn ghost" href="?refresh=1">{{ icon('repeat', 'sm') }} Check again</a></div>
 </div>
 
 {% if error %}<div class="flash warn">{{ icon('alert') }} eBay's search didn't answer: {{ error }}</div>{% endif %}
@@ -46,7 +47,7 @@
     {% endfor %}</tbody>
   </table></div>
   {% else %}<p class="muted">No close matches. Try a clearer listing title (brand, model, size), or check again later.</p>{% endif %}
-  <p class="hint">Live fixed-price listings from eBay's search, in your country. Your own listings and anything priced very differently from the rest are left out. eBay doesn't share other sellers' sold prices with apps, so "sold" figures above are your own sales.</p>
+  <p class="hint">Live fixed-price listings from eBay's search, in your country. Your own listings and anything priced very differently from the rest are left out. eBay doesn't share other sellers' sold prices with apps, so "sold" figures above are your own sales. For everyone's sold prices, open <a href="{{ terapeak_url(L.title) }}" target="_blank" rel="noopener noreferrer">Terapeak ↗</a>.</p>
 </section>
 {% endif %}
 {% endblock %}

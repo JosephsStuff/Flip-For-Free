@@ -180,7 +180,7 @@ def inject():
            "user_name": session.get("user_name"), "device_warning": None, "last_sync": None, "unread": 0,
            "saved_ranges": [], "period_label": period_label, "beta": updater.installed_channel() == "beta",
            "cur": markets.symbol(), "market": markets.site(), "tax_profile": markets.tax(), "unit": markets.unit_word(),
-           "ebay_item_url": markets.listing_url,
+           "ebay_item_url": markets.listing_url, "terapeak_url": markets.terapeak_url,
            "fee_defaults": markets.fee_defaults(), "all_sites": markets.SITES}
     try:
         ctx["saved_ranges"] = saved_ranges()

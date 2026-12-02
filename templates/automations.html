@@ -84,7 +84,8 @@
         <td class="nowrap">{% if c.due %}<span class="pill warn">due now</span>{% else %}in {{ '%.0f'|format(c.hours_left) }} h{% endif %}</td>
         <td class="num">{{ c.price|gbp }}</td><td class="num">{{ c.new_price|gbp if c.new_price else 'same' }}</td><td class="num muted">{{ c.floor|gbp }}</td>
         <td>{% if c.skip %}<span class="pill">skip: {{ c.skip }}</span>{% elif c.status == 'relist_failed' %}<span class="pill err">retrying failed relist</span>{% endif %}
-          {% if r.cfg.price_mode == 'market' %}<span class="small muted">{{ c.price_reason }}</span> <a class="small" href="{{ url_for('market_check', lid=c.legacy_item_id) }}">Comps →</a>{% endif %}</td></tr>
+          {% if r.cfg.price_mode == 'market' %}<span class="small muted">{{ c.price_reason }}</span> <a class="small" href="{{ url_for('market_check', lid=c.legacy_item_id) }}">Comps →</a>{% endif %}
+          <a class="small" href="{{ terapeak_url(c.title) }}" target="_blank" rel="noopener noreferrer">Terapeak ↗</a></td></tr>
     {% endfor %}</tbody>
     {% else %}
     <thead><tr><th>Listing</th><th class="num">Days unsold</th><th class="num">Price</th><th>When</th></tr></thead>

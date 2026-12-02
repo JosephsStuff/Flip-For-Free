@@ -6,7 +6,7 @@
 <div class="pagehead">
   <div>
     <h1 class="h-title">{{ s.title }}</h1>
-    <p class="muted">Sold {{ s.sold_at|d }} · Order <code>{{ s.order_id }}</code>{% if s.legacy_item_id %} · Item <a href="{{ ebay_item_url(s.legacy_item_id) }}" target="_blank" rel="noopener">{{ s.legacy_item_id }} ↗</a>{% endif %}{% if s.quantity > 1 %} · Qty {{ s.quantity }}{% endif %}
+    <p class="muted">Sold {{ s.sold_at|d }} · Order <code>{{ s.order_id }}</code>{% if s.legacy_item_id %} · Item <a href="{{ ebay_item_url(s.legacy_item_id) }}" target="_blank" rel="noopener">{{ s.legacy_item_id }} ↗</a>{% endif %}{% if s.quantity > 1 %} · Qty {{ s.quantity }}{% endif %} · <a href="{{ terapeak_url(s.title) }}" target="_blank" rel="noopener noreferrer" title="eBay Product Research (Terapeak): what this has sold for in the last 90 days. Opens eBay; you need to be signed in.">Sold prices (Terapeak) ↗</a>
       {% if s.status %} · <span class="tag red">{{ s.status }}</span>{% endif %}</p>
     <p class="muted small">{% if s.item_id %}<a href="{{ url_for('item_detail', item_id=s.item_id) }}">Inventory item</a>{% if s.item_location %} · stored at <b>{{ s.item_location }}</b>{% endif %}{% if s.item_source %} · from {{ s.item_source }}{% endif %} · {% endif %}{% if s.ship_city or s.ship_outcode %}Buyer in {{ s.ship_city or '' }} {{ s.ship_outcode or '' }}{% if s.ship_country and s.ship_country != 'GB' %} ({{ s.ship_country }}){% endif %}{% endif %}</p>
   </div>

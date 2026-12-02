@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.2
+- Sold prices (Terapeak): a link on every item, sale and market-check page (and in the relist preview) that opens
+  eBay Product Research with the item already searched, showing the last 90 days of sold results on your eBay site.
+  It opens in your browser, so you need to be signed in to eBay; Flip doesn't read Terapeak itself.
+
 ## 2026.12.1
 - Match the market when relisting: Automations → End & relist → Price on each relist → "Match the market". Flip
   compares similar live eBay listings (price plus postage, your country, same condition where possible), takes the

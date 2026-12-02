@@ -84,3 +84,21 @@ def test_relist_settings_accept_a_negative_offset(client, conn):
                                               "allow_increase": "1"})
     cfg = automation.rule_config(conn.execute("SELECT * FROM automation_rules WHERE id=?", (rid,)).fetchone())
     assert cfg["price_mode"] == "market" and cfg["market_offset_pct"] == -3 and cfg["max_change_pct"] == 50
+
+
+def test_terapeak_link_uses_the_item_words_and_your_ebay_site(demo_db):
+    import db
+    import markets
+    url = markets.terapeak_url("Samsung 870 EVO 1TB SSD - FREE POST")
+    assert url == ("https://www.ebay.co.uk/sh/research?marketplace=EBAY-GB&keywords=samsung+870+evo+1tb+ssd"
+                   "&dayRange=90&tabName=SOLD")
+    db.Settings().set("marketplace_id", "EBAY_US")
+    try:
+        assert markets.terapeak_url("Sony PSP").startswith("https://www.ebay.com/sh/research?marketplace=EBAY-US&")
+    finally:
+        db.Settings().set("marketplace_id", "EBAY_GB")
+
+
+def test_terapeak_link_on_pages(client, conn):
+    it = conn.execute("SELECT id FROM items WHERE status='listed' LIMIT 1").fetchone()[0]
+    assert "/sh/research?" in client.get(f"/inventory/{it}").get_data(as_text=True)
