@@ -100,5 +100,5 @@ def test_terapeak_link_uses_the_item_words_and_your_ebay_site(demo_db):
 
 
 def test_terapeak_link_on_pages(client, conn):
-    it = conn.execute("SELECT id FROM items WHERE status='listed' LIMIT 1").fetchone()[0]
+    it = conn.execute("SELECT id FROM items LIMIT 1").fetchone()[0]
     assert "/sh/research?" in client.get(f"/inventory/{it}").get_data(as_text=True)
