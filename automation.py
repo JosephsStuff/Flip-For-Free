@@ -165,6 +165,9 @@ def plan_price(conn, L, cfg, fetch=False):
     floor = max(floor, cfg.get("min_price") or 0, L.get("relist_floor") or 0)
     floor = round(floor, 2)
     reason = ""
+    if conn.execute("SELECT 1 FROM listing_variations WHERE legacy_item_id=? LIMIT 1",
+                    (L.get("legacy_item_id"),)).fetchone():
+        return None, floor, "has variations, each with its own price: relisted at the same prices"
     if cfg.get("price_mode") == "market":
         import pricing
         try:

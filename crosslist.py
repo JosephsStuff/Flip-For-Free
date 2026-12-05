@@ -174,6 +174,17 @@ def take_off_ebay(conn, item_id: int, quantity: int, channel: str) -> str:
         for L in listings:
             if left_to_take <= 0:
                 break
+            if conn.execute("SELECT 1 FROM listing_variations WHERE legacy_item_id=? LIMIT 1",
+                            (L["legacy_item_id"],)).fetchone():
+                with write_lock():
+                    notify(conn, "issue", "Lower the stock of the right variation on eBay",
+                           f"Sold {quantity} on {channel}, but eBay listing #{L['legacy_item_id']} has variations, so "
+                           "Flip can't tell which one to lower. Change it on eBay so it isn't sold twice.",
+                           f"/inventory/{item_id}#variations")
+                    conn.commit()
+                done.append(f"eBay listing #{L['legacy_item_id']} has variations: lower the right one on eBay yourself")
+                left_to_take = 0
+                break
             avail, _ = client.listing_quantity(L["legacy_item_id"])
             take = min(avail, left_to_take)
             left_to_take -= take

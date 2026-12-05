@@ -1,6 +1,7 @@
 """Inventory, multi-marketplace sales, import, insights, automations, UK tax and notifications."""
 import contextvars
 import csv
+import re
 import io
 import json
 import threading
@@ -269,12 +270,55 @@ def register(app):  # noqa: C901  (one place to see every route)
         conn = connect()
         try:
             tts = timetosell.for_item(conn, item_id)
+            variations = _item_variations(conn, item_id)
         finally:
             conn.close()
-        return render_template("item.html", tts=tts, it=it, listings=listings, sales=sales, events=events, bulks=bulks,
+        return render_template("item.html", tts=tts, it=it, variations=variations, listings=listings, sales=sales, events=events, bulks=bulks,
                                defaults=defaults,
                                unlinked=unlinked, alloc=alloc, locations=locations, sources=sources,
                                today=date.today().isoformat())
+
+    def _item_variations(conn, item_id):
+        """Each variation of this item's eBay listing: your price paid, its price and stock on eBay, units sold."""
+        rows = [dict(r) for r in conn.execute("SELECT * FROM item_variations WHERE item_id=?", (item_id,))]
+        if not rows:
+            return []
+        live = {}
+        for r in conn.execute("""SELECT v.* FROM listing_variations v JOIN listings l ON l.legacy_item_id=v.legacy_item_id
+                                 WHERE l.item_id=? AND l.status='active'""", (item_id,)):
+            live[r["var_key"]] = dict(r)
+        sold = {r["var_key"]: r["n"] for r in conn.execute(
+            "SELECT var_key, SUM(quantity) n FROM sales WHERE item_id=? AND var_key IS NOT NULL GROUP BY var_key",
+            (item_id,))}
+        for r in rows:
+            L = live.get(r["var_key"]) or {}
+            r.update(price=L.get("price"), left=L.get("quantity_available"), sku=L.get("sku"),
+                     sold=sold.get(r["var_key"], 0), active=bool(L))
+        return sorted(rows, key=lambda r: (not r["active"], _natural(r["label"] or "")))
+
+    def _natural(text):
+        return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", text)]
+
+    @app.route("/inventory/<int:item_id>/variations", methods=["POST"])
+    @login_required
+    def item_variation_costs(item_id):
+        """Save the price paid for each variation (blank = use the item's own price paid)."""
+        conn = connect()
+        try:
+            with write_lock():
+                for r in conn.execute("SELECT var_key, label FROM item_variations WHERE item_id=?", (item_id,)).fetchall():
+                    raw = request.form.get("cost_" + r["var_key"])
+                    if raw is None:
+                        continue
+                    cost = parse_float(raw) if raw.strip() else None
+                    conn.execute("UPDATE item_variations SET cost=? WHERE item_id=? AND var_key=?",
+                                 (cost, item_id, r["var_key"]))
+                add_event(conn, item_id, "cost", "Prices paid for each variation updated")
+                conn.commit()
+        finally:
+            conn.close()
+        flash("Saved. Every sale of each variation now uses its own price paid.", "ok")
+        return redirect(url_for("item_detail", item_id=item_id) + "#variations")
 
     @app.route("/inventory/<int:item_id>/write-off", methods=["POST"])
     @login_required
@@ -771,6 +815,11 @@ def register(app):  # noqa: C901  (one place to see every route)
             if not L:
                 abort(404)
             L = dict(L)
+            if conn.execute("SELECT 1 FROM listing_variations WHERE legacy_item_id=? LIMIT 1", (lid,)).fetchone():
+                flash("This listing has variations, each with its own price, so the market check doesn't apply. "
+                      "Use Sold prices (Terapeak) for each option instead.", "ok")
+                return redirect(url_for("item_detail", item_id=L["item_id"]) + "#variations" if L["item_id"]
+                                else url_for("automations"))
             error = None
             try:
                 result = pricing.check(conn, L, refresh=bool(request.args.get("refresh")))
@@ -794,6 +843,8 @@ def register(app):  # noqa: C901  (one place to see every route)
             L = conn.execute("SELECT * FROM listings WHERE legacy_item_id=?", (lid,)).fetchone()
             if not L or not price or price <= 0:
                 abort(400)
+            if conn.execute("SELECT 1 FROM listing_variations WHERE legacy_item_id=? LIMIT 1", (lid,)).fetchone():
+                abort(400)                       # one price for a multi-variation listing would be wrong
             if not demo_active():
                 try:
                     EbayClient().set_price(lid, price)

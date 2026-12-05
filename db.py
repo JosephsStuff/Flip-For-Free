@@ -404,6 +404,29 @@ CREATE TABLE IF NOT EXISTS automation_log (
 );
 
 -- Relists waiting for your approval (when "review before relisting" is on)
+-- Multi-variation listings (10-pack, 20-pack…): live price and stock per option, from eBay
+CREATE TABLE IF NOT EXISTS listing_variations (
+    legacy_item_id     TEXT NOT NULL,
+    var_key            TEXT NOT NULL,      -- 'pack size=10' (lower-case name=value pairs, sorted)
+    label              TEXT,               -- 'Pack size: 10'
+    sku                TEXT,
+    price              REAL,
+    quantity           INTEGER,
+    quantity_sold      INTEGER,
+    quantity_available INTEGER,
+    updated_at         TEXT,
+    PRIMARY KEY (legacy_item_id, var_key)
+);
+
+-- What you paid for each variation of an item (kept on the item, so it survives relisting)
+CREATE TABLE IF NOT EXISTS item_variations (
+    item_id  INTEGER NOT NULL,
+    var_key  TEXT NOT NULL,
+    label    TEXT,
+    cost     REAL,                         -- price paid per unit of this variation
+    PRIMARY KEY (item_id, var_key)
+);
+
 -- Market price checks (eBay comps), cached for a day
 CREATE TABLE IF NOT EXISTS price_checks (
     legacy_item_id TEXT PRIMARY KEY,
@@ -453,7 +476,7 @@ def connect(path: str | None = None) -> sqlite3.Connection:
 MIGRATIONS = {
     "sales": [("item_id", "INTEGER"), ("channel", "TEXT DEFAULT 'eBay'"), ("status", "TEXT"),
               ("ship_country", "TEXT"), ("ship_outcode", "TEXT"), ("ship_city", "TEXT"),
-              ("manual_fees", "REAL"), ("shipped_at", "TEXT"), ("handling_cost", "REAL")],
+              ("manual_fees", "REAL"), ("shipped_at", "TEXT"), ("handling_cost", "REAL"), ("variation", "TEXT"), ("var_key", "TEXT")],
     "mileage": [("dispatch_date", "TEXT"), ("drop_off_id", "INTEGER")],
     "notifications": [("dismissed", "INTEGER DEFAULT 0")],
     "relist_queue": [("reason", "TEXT")],

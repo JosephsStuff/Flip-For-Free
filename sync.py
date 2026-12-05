@@ -5,7 +5,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 
 from db import Settings, add_event, connect, device_name, notify, now_iso, write_lock
-from ebay_api import EbayClient, EbayError, currency, dumps, money
+from ebay_api import variation_key, EbayClient, EbayError, currency, dumps, money
 from markets import money as fmt_money
 
 STATUS = {"running": False, "message": "", "last_result": None, "progress": ""}
@@ -214,23 +214,26 @@ def _save_order(conn, o: dict) -> int:
             legacy = li.get("legacyItemId")
             existed = conn.execute("SELECT 1 FROM sales WHERE line_item_id=?", (line_id,)).fetchone()
             qty = int(li.get("quantity") or 1)
+            var_key, var_label = (variation_key([(a.get("name"), a.get("value"))
+                                                 for a in li.get("variationAspects") or []])
+                                  if li.get("variationAspects") else (None, None))
             conn.execute(
                 """INSERT INTO sales(line_item_id, order_id, legacy_item_id, sku, title, quantity,
                        item_price, delivery_charged, currency, sold_at, source, updated_at, channel,
-                    status, ship_country, ship_outcode, ship_city)
-                   VALUES (?,?,?,?,?,?,?,?,?,?, 'ebay', ?, 'eBay', ?,?,?,?)
+                    status, ship_country, ship_outcode, ship_city, var_key, variation)
+                   VALUES (?,?,?,?,?,?,?,?,?,?, 'ebay', ?, 'eBay', ?,?,?,?,?,?)
                    ON CONFLICT(line_item_id) DO UPDATE SET
                        title=excluded.title, quantity=excluded.quantity,
                        item_price=excluded.item_price, delivery_charged=excluded.delivery_charged,
                        sku=excluded.sku, updated_at=excluded.updated_at, status=excluded.status,
                        ship_country=excluded.ship_country, ship_outcode=excluded.ship_outcode,
-                       ship_city=excluded.ship_city""",
+                       ship_city=excluded.ship_city, var_key=excluded.var_key, variation=excluded.variation""",
                 (
                     line_id, o["orderId"], legacy, li.get("sku"), li.get("title"), qty,
                     money(li.get("lineItemCost")),
                     money((li.get("deliveryCost") or {}).get("shippingCost")),
                     currency(li.get("lineItemCost"), cur), o.get("creationDate"), now_iso(),
-                    status, country, district, city,
+                    status, country, district, city, var_key or None, var_label or None,
                 ),
             )
             if not existed:
@@ -321,6 +324,7 @@ def sync_listings(conn, listings) -> int:
                     (L["title"], L["sku"], L["price"], L["currency"], L["quantity"], L["quantity_available"],
                      L["quantity_sold"], L["listing_type"], L["duration"], L["start_time"], L["end_time"],
                      L["watch_count"], L["image_url"], L["url"], now, now, lid))
+            _save_variations(conn, lid, L.get("variations") or [], now)
         # listings no longer active
         for r in conn.execute("SELECT legacy_item_id, item_id FROM listings WHERE status='active'").fetchall():
             if r["legacy_item_id"] in seen:
@@ -333,6 +337,23 @@ def sync_listings(conn, listings) -> int:
                       r["legacy_item_id"])
         conn.commit()
     return n
+
+
+def _save_variations(conn, lid: str, variations: list, now: str) -> None:
+    """Keep each variation's live price and stock, and make sure its item has a row for its own price paid."""
+    conn.execute("DELETE FROM listing_variations WHERE legacy_item_id=?", (lid,))
+    if not variations:
+        return
+    item = conn.execute("SELECT item_id FROM listings WHERE legacy_item_id=?", (lid,)).fetchone()
+    for v in variations:
+        conn.execute("""INSERT OR REPLACE INTO listing_variations(legacy_item_id, var_key, label, sku, price, quantity,
+                            quantity_sold, quantity_available, updated_at) VALUES (?,?,?,?,?,?,?,?,?)""",
+                     (lid, v["key"], v["label"], v["sku"], v["price"], v["quantity"], v["quantity_sold"],
+                      v["quantity_available"], now))
+        if item and item["item_id"]:
+            conn.execute("""INSERT INTO item_variations(item_id, var_key, label) VALUES (?,?,?)
+                            ON CONFLICT(item_id, var_key) DO UPDATE SET label=excluded.label""",
+                         (item["item_id"], v["key"], v["label"]))
 
 
 def _find_or_create_item(conn, L) -> int:
@@ -354,7 +375,30 @@ def _find_or_create_item(conn, L) -> int:
     return cur.lastrowid
 
 
+def backfill_variations(conn) -> int:
+    """Once: give sales imported before variations were tracked their variation, from the stored eBay orders."""
+    if Settings().get("variations_backfilled"):
+        return 0
+    n = 0
+    with write_lock():
+        for o in conn.execute("""SELECT raw FROM orders WHERE raw LIKE '%variationAspects%'""").fetchall():
+            try:
+                order = json.loads(o["raw"])
+            except (TypeError, ValueError):
+                continue
+            for li in order.get("lineItems", []):
+                if not li.get("variationAspects"):
+                    continue
+                key, label = variation_key([(a.get("name"), a.get("value")) for a in li["variationAspects"]])
+                n += conn.execute("UPDATE sales SET var_key=?, variation=? WHERE line_item_id=? AND var_key IS NULL",
+                                  (key, label, li.get("lineItemId"))).rowcount
+        conn.commit()
+    Settings().set("variations_backfilled", "1")
+    return n
+
+
 def link_sales_to_items(conn) -> None:
+    backfill_variations(conn)
     with write_lock():
         conn.execute("""UPDATE sales SET item_id = (SELECT item_id FROM listings l
                             WHERE l.legacy_item_id = sales.legacy_item_id)

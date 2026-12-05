@@ -552,7 +552,36 @@ def _parse_item(it) -> dict:
         "watch_count": int(f("WatchCount") or 0),
         "image_url": f("PictureDetails/GalleryURL"), "url": f("ListingDetails/ViewItemURL"),
         "bids": int(f("SellingStatus/BidCount") or 0),
+        "variations": _parse_variations(it),
     }
+
+
+def variation_key(pairs) -> tuple[str, str]:
+    """(key, label) for a variation from its (name, value) pairs: ('pack size=10', 'Pack size: 10')."""
+    pairs = [(str(n).strip(), str(v).strip()) for n, v in pairs if n and v]
+    key = "|".join(f"{n.lower()}={v.lower()}" for n, v in sorted(pairs, key=lambda p: p[0].lower()))
+    label = ", ".join(f"{n}: {v}" for n, v in pairs)
+    return key, label
+
+
+def _parse_variations(it) -> list[dict]:
+    """A multi-variation listing's options (10-pack, 20-pack…), each with its own price, stock and SKU."""
+    ns = f"{{{TRADING_NS}}}"
+    out = []
+    for v in it.findall(f"{ns}Variations/{ns}Variation"):
+        pairs = []
+        for nv in v.findall(f"{ns}VariationSpecifics/{ns}NameValueList"):
+            vals = [x.text for x in nv.findall(f"{ns}Value") if x.text]
+            if _tx(nv, "Name") and vals:
+                pairs.append((_tx(nv, "Name"), ", ".join(vals)))
+        if not pairs:
+            continue
+        key, label = variation_key(pairs)
+        qty, sold = int(_tx(v, "Quantity") or 0), int(_tx(v, "SellingStatus/QuantitySold") or 0)
+        price = _tx(v, "StartPrice")
+        out.append({"key": key, "label": label, "sku": _tx(v, "SKU"), "price": float(price) if price else None,
+                    "quantity": qty, "quantity_sold": sold, "quantity_available": max(qty - sold, 0)})
+    return out
 
 
 def new_state() -> str:

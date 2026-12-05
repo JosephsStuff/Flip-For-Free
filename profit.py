@@ -217,6 +217,8 @@ def compute_sales(conn, where: str = "1=1", params: tuple = ()) -> list[dict]:
         breakdowns.update(_order_breakdown(oid, order_lines[oid], orders.get(oid), txs[oid]))
     alloc = bulk_allocations(conn)
     unit_costs = item_unit_costs(conn, alloc)
+    var_costs = {(r["item_id"], r["var_key"]): r["cost"] for r in conn.execute(
+        "SELECT item_id, var_key, cost FROM item_variations WHERE cost IS NOT NULL")}
     pack_defaults = packing_defaults(conn)
 
     out = []
@@ -250,6 +252,8 @@ def compute_sales(conn, where: str = "1=1", params: tuple = ()) -> list[dict]:
         item_cost = None
         if s["cost"] is not None and not in_bulk:
             item_cost, cost_source = s["cost"], "sale"
+        elif s.get("var_key") and var_costs.get((s.get("item_id"), s["var_key"])) is not None:
+            item_cost, cost_source = var_costs[(s["item_id"], s["var_key"])] * qty, "variation"
         elif s.get("item_id") and unit_costs.get(s["item_id"]) is not None:
             item_cost = unit_costs[s["item_id"]] * qty
             cost_source = "bulk share" if in_bulk else "item"

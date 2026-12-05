@@ -86,6 +86,24 @@
 </section>
 
 {% if listings %}
+{% if variations %}
+<section class="card" id="variations">
+  <h2>Variations <small class="muted">({{ variations|length }} on eBay)</small></h2>
+  <form method="post" action="{{ url_for('item_variation_costs', item_id=it.id) }}">
+    <div class="tablewrap"><table class="data compact vartable">
+      <thead><tr><th>Variation</th><th>Price paid each ({{ cur|trim }})</th><th class="num">Price on eBay</th><th class="num">Left</th><th class="num">Sold</th></tr></thead>
+      <tbody>{% for v in variations %}
+        <tr class="{{ '' if v.active else 'muted' }}"><td data-label="Variation"><b>{{ v.label }}</b>{% if v.sku %} <span class="muted small">{{ v.sku }}</span>{% endif %}{% if not v.active %} <span class="pill">not on eBay now</span>{% endif %}</td>
+          <td data-label="Paid each"><input name="cost_{{ v.var_key }}" class="money" inputmode="decimal" aria-label="Price paid for {{ v.label }}" value="{{ '%.2f'|format(v.cost) if v.cost is not none else '' }}" placeholder="{{ '%.2f'|format(it.unit_cost) if it.unit_cost is not none else '0.00' }}" style="max-width:110px"></td>
+          <td class="num" data-label="On eBay">{{ v.price|money }}</td><td class="num" data-label="Left">{{ v.left if v.left is not none else '—' }}</td><td class="num" data-label="Sold">{{ v.sold }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <div class="row between" style="margin-top:var(--s-3)"><p class="hint" style="margin:0">What one unit of each option cost you: a 10-pack of £0.39 items is 3.90. A blank one uses the item's own price paid. Past and future sales of each variation use its price.</p>
+      <button class="btn">Save prices paid</button></div>
+  </form>
+</section>
+{% endif %}
+
 <section class="card">
   <h2>eBay listings <small class="muted">({{ listings|length }} across relists)</small></h2>
   {% if tts %}<p class="small">{{ icon('clock', 'sm') }} {% if tts.kind == 'multi' %}{% if tts.every_days %}One sells every <b>{{ '%.1f'|format(tts.every_days) }} days</b> ({{ tts.units }} sold over {{ '%.0f'|format(tts.listed_days) }} days listed){% if tts.sell_out_days %}; the {{ tts.stock_left }} left should sell in about {{ '%.0f'|format(tts.sell_out_days) }} days{% endif %}.{% else %}No sales yet after {{ '%.0f'|format(tts.listed_days) }} days listed.{% endif %}
@@ -96,7 +114,7 @@
       <tr><td><a href="{{ l.url or ebay_item_url(l.legacy_item_id) }}" target="_blank" rel="noopener">#{{ l.legacy_item_id }} ↗</a>{% if l.relisted_from %} <small class="muted">relist of #{{ l.relisted_from }}</small>{% endif %}</td>
         <td>{{ l.status|replace('_', ' ') }}</td><td>{{ l.start_time|d }}</td><td class="num">{{ l.price|gbp }}</td>
         <td class="num">{{ l.watch_count or 0 }}</td><td>{{ 'yes' if l.promoted else '' }}</td>
-        <td>{% if l.status == 'active' %}<a class="btn small ghost" href="{{ url_for('market_check', lid=l.legacy_item_id) }}">Check market price</a>{% endif %}</td></tr>
+        <td>{% if l.status == 'active' and not variations %}<a class="btn small ghost" href="{{ url_for('market_check', lid=l.legacy_item_id) }}">Check market price</a>{% endif %}</td></tr>
     {% endfor %}</tbody>
   </table>
 </section>
@@ -125,7 +143,7 @@
   <table class="data compact">
     <thead><tr><th>Sold</th><th>Where</th><th class="num">Qty</th><th class="num">Buyer paid</th><th class="num">Money made</th><th class="num">Cost</th><th class="num">Profit</th></tr></thead>
     <tbody>{% for s in sales %}
-      <tr><td><a href="{{ url_for('sale_detail', line_id=s.line_item_id) }}">{{ s.sold_at|d }}</a></td><td>{{ s.channel or 'eBay' }}</td><td class="num">{{ s.quantity }}</td>
+      <tr><td><a href="{{ url_for('sale_detail', line_id=s.line_item_id) }}">{{ s.sold_at|d }}</a>{% if s.variation %} <span class="tag">{{ s.variation }}</span>{% endif %}</td><td>{{ s.channel or 'eBay' }}</td><td class="num">{{ s.quantity }}</td>
         <td class="num">{{ s.gross|gbp }}</td><td class="num">{{ s.money_made|gbp }}</td><td class="num">{{ s.item_cost|gbp }}</td>
         <td class="num {{ cls(s.profit) }}"><b>{{ s.profit|gbp }}</b></td></tr>
     {% endfor %}</tbody>

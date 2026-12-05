@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.12.3
+- eBay listings with variations (10-pack, 20-pack, sizes, colours…): the item page now has a Variations section
+  where you set the price paid for each option, with its price on eBay, how many are left and how many have sold.
+  Each sale is matched to the variation the buyer picked (shown as a tag on the sale), so profit uses that option's
+  price paid times the quantity. Sales from before this update get their variation on the next sync.
+- Relisting a listing with variations keeps each option's own price; Check market price and one-tap price changes
+  aren't offered for them (one price would be wrong). A sale elsewhere of an item listed with variations asks you to
+  lower the right option on eBay yourself, since Flip can't tell which one.
+
 ## 2026.12.2
 - Sold prices (Terapeak): a link on every item, sale and market-check page (and in the relist preview) that opens
   eBay Product Research with the item already searched, showing the last 90 days of sold results on your eBay site.
