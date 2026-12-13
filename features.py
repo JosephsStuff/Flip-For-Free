@@ -50,9 +50,14 @@ def load_items(conn, where="1=1", params=()):
     unit = profit.item_unit_costs(conn)
     rows = [dict(r) for r in conn.execute(f"""
         SELECT i.*, b.name AS bulk_name,
-          (SELECT COALESCE(SUM(quantity), 0) FROM sales s WHERE s.item_id = i.id
-              AND COALESCE(s.status, '') <> 'cancelled') AS sold_units,
+          ((SELECT COALESCE(SUM(quantity), 0) FROM sales s WHERE s.item_id = i.id
+              AND COALESCE(s.status, '') <> 'cancelled' AND COALESCE(s.back_in_stock, 0) = 0
+              AND NOT EXISTS (SELECT 1 FROM sale_components c WHERE c.line_item_id = s.line_item_id))
+           + (SELECT COALESCE(SUM(c.qty), 0) FROM sale_components c JOIN sales s ON s.line_item_id = c.line_item_id
+              WHERE c.item_id = i.id AND COALESCE(s.status, '') <> 'cancelled'
+              AND COALESCE(s.back_in_stock, 0) = 0)) AS sold_units,
           (SELECT COUNT(*) FROM listings l WHERE l.item_id = i.id AND l.status = 'active') AS active_listings,
+          (SELECT COUNT(*) FROM channel_listings c WHERE c.item_id = i.id AND c.status = 'active') AS other_listings,
           (SELECT price FROM listings l WHERE l.item_id = i.id AND l.status = 'active'
               ORDER BY start_time DESC LIMIT 1) AS list_price,
           (SELECT legacy_item_id FROM listings l WHERE l.item_id = i.id AND l.status = 'active'
@@ -71,7 +76,7 @@ def load_items(conn, where="1=1", params=()):
             it["status"] = "written off"
         elif it["sold_units"] >= qty:
             it["status"] = "sold"
-        elif it["active_listings"]:
+        elif it["active_listings"] or it["other_listings"]:
             it["status"] = "listed"
         else:
             it["status"] = "unlisted"
@@ -271,9 +276,12 @@ def register(app):  # noqa: C901  (one place to see every route)
         try:
             tts = timetosell.for_item(conn, item_id)
             variations = _item_variations(conn, item_id)
+            import stock
+            listed_in = stock.listed_in(conn, item_id)
+            shared_on = stock.enabled()
         finally:
             conn.close()
-        return render_template("item.html", tts=tts, it=it, variations=variations, listings=listings, sales=sales, events=events, bulks=bulks,
+        return render_template("item.html", listed_in=listed_in, shared_on=shared_on, tts=tts, it=it, variations=variations, listings=listings, sales=sales, events=events, bulks=bulks,
                                defaults=defaults,
                                unlinked=unlinked, alloc=alloc, locations=locations, sources=sources,
                                today=date.today().isoformat())

@@ -493,3 +493,20 @@ p a:not(.btn):not(.tag), li a:not(.btn):not(.tag), .hint a, .flash a, .note a, .
     font-size: var(--t-label); color: var(--muted); margin-bottom: 2px; }
   table.vartable input { width: 100%; max-width: none !important; }
 }
+
+/* stock across shops: contents editor rows */
+.comprow { margin-bottom: var(--s-2); align-items: center; }
+.comprow input { min-width: 0; }
+label.check > input[type=checkbox] { flex: none; }
+@media (max-width: 900px) {
+  table.stocktable tr { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+  table.stocktable td.cb { grid-column: 1; grid-row: 1 / span 4; }
+  table.stocktable td.cb:empty { display: block; width: 0; margin-right: calc(-1 * var(--s-3)); }
+  table.stocktable td.title { grid-column: 2 / -1; grid-row: 1; }
+  table.stocktable td.shop { grid-column: 2; grid-row: 2; }
+  table.stocktable td.now { grid-column: 3; grid-row: 2; text-align: left; }
+  table.stocktable td.want { grid-column: 4; grid-row: 2; text-align: left; }
+  table.stocktable td.contains { grid-column: 2 / -1; grid-row: 3; }
+  table.stocktable td.acts { grid-column: 2 / -1; grid-row: 4; display: flex; gap: var(--s-2); flex-wrap: wrap; white-space: normal; }
+}
+@media (max-width: 600px) { .comprow { flex-wrap: wrap; } .comprow input[name=item] { flex-basis: 100% !important; } }

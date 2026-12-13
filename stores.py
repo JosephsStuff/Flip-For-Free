@@ -182,6 +182,11 @@ def _take_from_channel_listing(conn, L, take, sold_on):
 
 def propagate_sale(conn, line_item_id, item_id, quantity, sold_on, include_ebay=True, sold_at=None) -> str:
     """Take a sale's quantity off the item's listings on every other shop. Runs once per sale."""
+    import stock
+    if stock.enabled():                  # shared stock: work every listing out from the counts instead
+        res = stock.run(conn, f"sale on {sold_on}")
+        return (f"{res['changed']} listing(s) on your shops updated" if res["changed"] else "") + \
+            ("; " + "; ".join(res["notes"]) if res["notes"] else "")
     if not item_id:
         return ""
     if conn.execute("SELECT 1 FROM stock_sync_done WHERE line_item_id=?", (line_item_id,)).fetchone():
@@ -220,12 +225,16 @@ def propagate_sale(conn, line_item_id, item_id, quantity, sold_on, include_ebay=
 
 def propagate_recent_sales(conn, days=3) -> int:
     """After a sync: new sales (any shop) of items listed elsewhere take that stock off the other shops."""
+    import stock
+    if stock.enabled():
+        stock.run(conn, "sync")
+        return 0
     if Settings().get("stock_sync_auto", "1") != "1":
         return 0
     since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     rows = conn.execute(
         """SELECT s.line_item_id, s.item_id, s.quantity, s.sold_at, COALESCE(s.channel, 'eBay') AS channel FROM sales s
-           WHERE s.item_id IS NOT NULL AND s.source IN ('ebay', 'cardtrader', 'shopify') AND s.sold_at >= ?
+           WHERE s.item_id IS NOT NULL AND s.source IN ('ebay', 'cardtrader', 'shopify', 'whatnot', 'tiktok') AND s.sold_at >= ?
              AND COALESCE(s.status, '') NOT IN ('cancelled', 'refunded')
              AND NOT EXISTS (SELECT 1 FROM stock_sync_done d WHERE d.line_item_id = s.line_item_id)
              AND (EXISTS (SELECT 1 FROM channel_listings c WHERE c.item_id = s.item_id AND c.status = 'active'
@@ -255,12 +264,12 @@ def _upsert_sale(conn, vals: dict) -> bool:
             conn.execute(
                 """INSERT INTO sales(line_item_id, order_id, title, quantity, item_price, delivery_charged, manual_fees,
                        channel, sold_at, item_id, bulk_buy_id, status, notes, source, currency, ship_country, ship_city,
-                       updated_at)
+                       sku, updated_at)
                    VALUES (:line_item_id, :order_id, :title, :quantity, :item_price, :delivery_charged, :manual_fees,
                        :channel, :sold_at, :item_id, :bulk, :status, :notes, :source, 'GBP', :ship_country,
-                       :ship_city, :now)""", {**vals, "bulk": bulk, "now": now_iso(),
-                                              "ship_country": vals.get("ship_country"),
-                                              "ship_city": vals.get("ship_city")})
+                       :ship_city, :sku, :now)""", {**vals, "bulk": bulk, "now": now_iso(),
+                                                   "ship_country": vals.get("ship_country"),
+                                                   "ship_city": vals.get("ship_city"), "sku": vals.get("sku")})
             if vals.get("item_id"):
                 add_event(conn, vals["item_id"], "sold",
                           f"Sold {vals['quantity']} on {vals['channel']} for {fmt_money(vals['item_price'])}",
@@ -279,9 +288,10 @@ def _since(key, first_days):
     return date.today() - timedelta(days=first_days)
 
 
-def import_cardtrader(conn, client) -> int:
+def import_cardtrader(conn, client, since=None) -> int:
     first_days = int(Settings().get("first_sync_days") or 730)
-    since = _since("ct_orders_synced", first_days)
+    quick = since is not None
+    since = since or _since("ct_orders_synced", first_days)
     new = 0
     for o in client.iter_orders(since.isoformat()):
         state = o.get("state") or ""
@@ -313,17 +323,19 @@ def import_cardtrader(conn, client) -> int:
                 "delivery_charged": fx.to_home(shipping, cur) if n == 0 else 0.0,
                 "manual_fees": fx.to_home(fee * share, cur), "channel": "CardTrader",
                 "sold_at": sold_at, "item_id": link["item_id"] if link else None, "status": status,
-                "source": "cardtrader",
+                "source": "cardtrader", "sku": pid,
                 "notes": f"CardTrader order {o.get('code') or o.get('id')}"
                          + (f" ({cur}: items {sub:.2f}, total {total:.2f}, fee {fee:.2f})" if cur and cur != "GBP"
                             else "")})
-    Settings().set("ct_orders_synced", now_iso())
+    if not quick:
+        Settings().set("ct_orders_synced", now_iso())
     return new
 
 
-def import_shopify(conn, client) -> int:
+def import_shopify(conn, client, since=None) -> int:
     first_days = int(Settings().get("first_sync_days") or 730)
-    since = _since("shopify_orders_synced", first_days)
+    quick = since is not None
+    since = since or _since("shopify_orders_synced", first_days)
     s = Settings().get_many(["shopify_fee_pct", "shopify_fee_fixed"])
     pct, fixed = (parse_float(s.get("shopify_fee_pct")) or 0) / 100, parse_float(s.get("shopify_fee_fixed")) or 0
     new = 0
@@ -351,10 +363,26 @@ def import_shopify(conn, client) -> int:
                 "item_price": fx.to_home(price, cur), "delivery_charged": fx.to_home(shipping, scur) if n == 0 else 0.0,
                 "manual_fees": fx.to_home(fee, cur), "channel": "Shopify",
                 "sold_at": o.get("processedAt") or o.get("createdAt"), "item_id": link["item_id"] if link else None,
-                "status": status, "source": "shopify", "notes": f"Shopify order {o.get('name')}",
+                "status": status, "source": "shopify", "sku": pid, "notes": f"Shopify order {o.get('name')}",
                 "ship_country": addr.get("countryCodeV2"), "ship_city": addr.get("city")})
-    Settings().set("shopify_orders_synced", now_iso())
+    if not quick:
+        Settings().set("shopify_orders_synced", now_iso())
     return new
+
+
+def import_recent(conn, since) -> list[str]:
+    """Quick check: only orders since `since` (a datetime) from CardTrader and Shopify."""
+    notes = []
+    for name, make, imp, err in (("CardTrader", ct_client, import_cardtrader, CardTraderError),
+                                 ("Shopify", shopify_client, import_shopify, ShopifyError)):
+        client = make()
+        if not client:
+            continue
+        try:
+            notes.append(f"{name}: {imp(conn, client, since.date())} new")
+        except (err, fx.FxError) as e:
+            notes.append(f"{name} failed: {str(e)[:120]}")
+    return notes
 
 
 def sync_stores(conn) -> str:
@@ -375,7 +403,16 @@ def sync_stores(conn) -> str:
             parts.append(f"{import_shopify(conn, sh)} new Shopify sales")
     except (ShopifyError, fx.FxError) as e:
         errs.append(f"Shopify: {e}")
-    if ct or sh or conn.execute("SELECT 1 FROM listings WHERE status='active' LIMIT 1").fetchone():
+    try:
+        import social
+        sp = social.sync_all(conn)
+        parts += sp["parts"]
+        errs += sp["errors"]
+        social_on = sp["connected"]
+    except Exception as e:  # noqa: BLE001 - Whatnot / TikTok must never break the rest
+        errs.append(f"Whatnot/TikTok: {e}")
+        social_on = False
+    if ct or sh or social_on or conn.execute("SELECT 1 FROM listings WHERE status='active' LIMIT 1").fetchone():
         try:
             from sync import link_sales_to_items
             link_sales_to_items(conn)
@@ -388,7 +425,7 @@ def sync_stores(conn) -> str:
                    key=f"stores-err-{date.today()}-{e[:40]}")
             conn.commit()
     summary = ", ".join(parts + errs)
-    if ct or sh:
+    if ct or sh or social_on:
         Settings().set_many({"stores_last_sync": now_iso(), "stores_last_result": summary or "Nothing new"})
     return summary
 
@@ -488,7 +525,10 @@ def register(app):
                 "SELECT channel, COUNT(*) n FROM channel_listings WHERE status='active' GROUP BY channel")}
         finally:
             conn.close()
-        return render_template("shops.html", c=c, counts=counts, locations=locations,
+        import social
+        import stock
+        return render_template("shops.html", c=c, counts=counts, locations=locations, social=social.status(),
+                               shared_on=stock.enabled(),
                                scopes=", ".join(__import__("shopify_api").SCOPES_NEEDED))
 
     # ------------------------------------------------------------------ CardTrader

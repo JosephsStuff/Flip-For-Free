@@ -505,6 +505,26 @@ class EbayClient:
             now, _ = self.listing_quantity(legacy_id)
         return now
 
+    def variation_quantities(self, legacy_id: str) -> dict:
+        """{sku: (available, sold)} for a multi-variation listing."""
+        root = self.trading("GetItem", f"<ItemID>{escape(legacy_id)}</ItemID><DetailLevel>ReturnAll</DetailLevel>")
+        it = root.find(f"{{{TRADING_NS}}}Item")
+        return {v["sku"]: (v["quantity_available"], v["quantity_sold"])
+                for v in (_parse_variations(it) if it is not None else []) if v.get("sku")}
+
+    def set_variation_available(self, legacy_id: str, sku: str, available: int) -> int:
+        """Set how many of one variation (found by its SKU) are left, checked the same way as set_available."""
+        def revise(q):
+            self.trading("ReviseInventoryStatus",
+                         f"<InventoryStatus><ItemID>{escape(legacy_id)}</ItemID><SKU>{escape(sku)}</SKU>"
+                         f"<Quantity>{int(q)}</Quantity></InventoryStatus>")
+        revise(available)
+        now, sold = self.variation_quantities(legacy_id).get(sku, (available, 0))
+        if now != available:
+            revise(available + sold)
+            now, _ = self.variation_quantities(legacy_id).get(sku, (available, 0))
+        return now
+
     def relist(self, legacy_id: str, new_price: float | None) -> str:
         price = f"<StartPrice>{new_price:.2f}</StartPrice>" if new_price else ""
         root = self.trading("RelistFixedPriceItem",

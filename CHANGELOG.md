@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026.12.4
+- Stock across shops (Inventory → Stock across shops): one count per item, shared by every listing on every shop.
+  Each listing's quantity is worked out from what's left of the items it contains, so a sale anywhere brings every
+  other listing down to match, on eBay, CardTrader, Shopify, Whatnot and TikTok Shop. It starts off: the page shows
+  what each listing would be set to so you can check your counts, then you switch it on. With it on, Flip checks every
+  shop for new sales every few minutes (you choose) and updates the rest straight away.
+- Bundles and packs: set what one sale of any listing contains ("Contents"), e.g. three games, or 10 × one item for
+  a 10-pack variation. A bundle sale takes every item it contains, profit uses all their costs, and every single
+  listing of those items goes down to match (and the bundle goes to 0 when one of them runs out).
+- Whatnot: connect with a personal access token, link your Whatnot listings to inventory, and orders come in as sales
+  with Whatnot's fees worked out from its UK rates (editable). Items lined up for a live show, or one starting within
+  a day, are held off your other shops until it ends, and Flip checks every minute while you're live.
+- TikTok Shop: connect your own Partner Center app (App key, App secret, Service ID) and authorise it on your shop.
+  Link products and options to inventory; orders come in as sales, with TikTok's real fees once it settles them.
+- eBay listings that run out stay live at 0 (eBay's out-of-stock option) or end, your choice. Vinted can't be
+  changed automatically, so anything on Vinted that runs out gets a "Take it off Vinted" task.
+- Returns: a returned sale gets "Returned item checked: back in stock", which puts it back into stock everywhere.
+- The item page shows "Listed in": every listing on every shop that uses the item, bundles included.
+
 ## 2026.12.3
 - eBay listings with variations (10-pack, 20-pack, sizes, colours…): the item page now has a Variations section
   where you set the price paid for each option, with its price on eBay, how many are left and how many have sold.

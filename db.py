@@ -444,6 +444,44 @@ CREATE TABLE IF NOT EXISTS relist_queue (
     status         TEXT DEFAULT 'pending'   -- pending / approved / rejected / done / failed
 );
 
+-- Shared stock: what one sale of a listing uses ("sell point" = an eBay listing, one eBay variation, or a listing
+-- on another shop). No rows = the listing's own item x1. A bundle has several rows.
+CREATE TABLE IF NOT EXISTS listing_components (
+    sell_key TEXT NOT NULL,                -- 'ebay:<legacy id>', 'ebay:<legacy id>:<var key>', 'cl:<channel_listings id>'
+    item_id  INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    qty      INTEGER NOT NULL DEFAULT 1,   -- how many of the item one sale uses
+    created_at TEXT,                       -- sales from before this are left as they were
+    PRIMARY KEY (sell_key, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_components_item ON listing_components(item_id);
+
+-- Stock a bundle (or multi-unit) sale took from each item, written once per sale
+CREATE TABLE IF NOT EXISTS sale_components (
+    line_item_id TEXT NOT NULL,
+    item_id      INTEGER NOT NULL,
+    qty          INTEGER NOT NULL,         -- total units (already x the sale quantity)
+    PRIMARY KEY (line_item_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_sale_components_item ON sale_components(item_id);
+
+-- Per-listing choices for shared stock: leave a listing alone (managed=0)
+CREATE TABLE IF NOT EXISTS sell_point_prefs (
+    sell_key TEXT PRIMARY KEY,
+    managed  INTEGER DEFAULT 1
+);
+
+-- What each shared-stock check changed (or would change), for the stock page
+CREATE TABLE IF NOT EXISTS stock_log (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    at       TEXT NOT NULL,
+    sell_key TEXT,
+    channel  TEXT,
+    title    TEXT,
+    old_qty  INTEGER,
+    new_qty  INTEGER,
+    result   TEXT
+);
+
 CREATE TABLE IF NOT EXISTS sync_log (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     started_at  TEXT,
@@ -476,7 +514,9 @@ def connect(path: str | None = None) -> sqlite3.Connection:
 MIGRATIONS = {
     "sales": [("item_id", "INTEGER"), ("channel", "TEXT DEFAULT 'eBay'"), ("status", "TEXT"),
               ("ship_country", "TEXT"), ("ship_outcode", "TEXT"), ("ship_city", "TEXT"),
-              ("manual_fees", "REAL"), ("shipped_at", "TEXT"), ("handling_cost", "REAL"), ("variation", "TEXT"), ("var_key", "TEXT")],
+              ("manual_fees", "REAL"), ("shipped_at", "TEXT"), ("handling_cost", "REAL"), ("variation", "TEXT"), ("var_key", "TEXT"),
+              ("back_in_stock", "INTEGER DEFAULT 0")],
+    "channel_listings": [("extra", "TEXT")],
     "mileage": [("dispatch_date", "TEXT"), ("drop_off_id", "INTEGER")],
     "notifications": [("dismissed", "INTEGER DEFAULT 0")],
     "relist_queue": [("reason", "TEXT")],

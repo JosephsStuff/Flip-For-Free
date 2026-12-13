@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Contents · Stock across shops{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{{ url_for('stock_page', show='all') }}">← Stock across shops</a></p>
+<h1>What one sale contains</h1>
+<p><b>{{ sp.title }}</b> <span class="muted">· {{ sp.channel }}{% if sp.url %} · <a href="{{ sp.url }}" target="_blank" rel="noopener">open ↗</a>{% endif %}</span></p>
+<p class="muted">List every item a buyer gets with one sale of this listing. A bundle of three games is three rows of 1;
+  a 10-pack is one row of 10. Each sale (from now on) takes these from stock, and every other listing of these items
+  goes down to match. Leave it empty to go back to the listing's own item.</p>
+
+<section class="card">
+  <form method="post" class="stack" id="contents">
+    <input type="hidden" name="key" value="{{ sp.key }}">
+    <div id="rows">
+      {% set comps = sp.components if sp.explicit else [] %}
+      {% for c in comps %}
+      <div class="row comprow">
+        <input name="item" list="itemList" value="#{{ c.item_id }} {{ names.get(c.item_id, '') }}" style="flex:1" aria-label="Item">
+        <input name="qty" inputmode="numeric" value="{{ c.qty }}" style="width:5em" aria-label="How many">
+        <button type="button" class="btn small ghost" onclick="this.parentNode.remove()">Remove</button>
+      </div>
+      {% endfor %}
+    </div>
+    <div><button type="button" class="btn small ghost" onclick="addRow()">+ Add an item</button></div>
+    <p class="hint">Start typing an item's name and pick it from the list.</p>
+    <div><button class="btn">Save contents</button></div>
+  </form>
+</section>
+
+{% if sp.parts %}
+<section class="card">
+  <h2>Right now</h2>
+  <table class="data compact"><tbody>{% for p in sp.parts %}
+    <tr><td>{% if p.qty > 1 %}{{ p.qty }} × {% endif %}<a href="{{ url_for('item_detail', item_id=p.item_id) }}">{{ p.title }}</a></td>
+      <td class="num">{{ p.left }} left</td></tr>{% endfor %}</tbody></table>
+  <p class="small">This listing {% if sp.desired is not none %}should have <b>{{ sp.desired }}</b> for sale (it has {{ sp.current }}).{% else %}isn't managed: {{ sp.reason }}{% endif %}</p>
+</section>
+{% endif %}
+
+<datalist id="itemList">{% for c in choices %}<option value="#{{ c.id }} {{ c.title }}">{{ c.left }} left</option>{% endfor %}</datalist>
+<template id="rowTpl"><div class="row comprow">
+  <input name="item" list="itemList" style="flex:1" aria-label="Item" placeholder="Start typing an item's name">
+  <input name="qty" inputmode="numeric" value="1" style="width:5em" aria-label="How many">
+  <button type="button" class="btn small ghost" onclick="this.parentNode.remove()">Remove</button></div></template>
+<script>
+function addRow() { const r = document.getElementById('rowTpl').content.cloneNode(true); document.getElementById('rows').appendChild(r);
+  const ins = document.querySelectorAll('#rows input[name=item]'); ins[ins.length - 1].focus(); }
+if (!document.querySelector('#rows .comprow')) addRow();
+</script>
+{% endblock %}

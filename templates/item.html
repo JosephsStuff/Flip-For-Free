@@ -85,6 +85,25 @@
   <p class="hint">Adds a new stock entry with the same title, SKU, location and link, so each batch keeps its own cost.</p>
 </section>
 
+{% if listed_in and (listed_in|length > 1 or listed_in|selectattr('channel', 'ne', 'eBay')|list or listed_in|selectattr('explicit')|list) %}
+<section class="card" id="listed-in">
+  <div class="cardhead"><h2>Listed in <small class="muted">({{ listed_in|length }} on your shops)</small></h2>
+    <a class="small" href="{{ url_for('stock_page', show='all') }}">Stock across shops →</a></div>
+  <table class="data compact stack-sm">
+    <thead><tr><th>Listing</th><th>Shop</th><th class="num">Uses</th><th class="num">For sale</th><th></th></tr></thead>
+    <tbody>{% for sp in listed_in %}
+      <tr><td class="title">{% if sp.url %}<a href="{{ sp.url }}" target="_blank" rel="noopener">{{ sp.title|truncate(70) }} ↗</a>{% else %}{{ sp.title }}{% endif %}
+          {% if sp.parts|length > 1 %}<span class="tag">bundle of {{ sp.parts|length }}</span>{% endif %}
+          {% if sp.held_show %}<span class="tag wrap">Held for {{ sp.held_title }}</span>{% endif %}</td>
+        <td data-label="Shop">{{ sp.channel }}</td><td class="num" data-label="Uses">{{ sp.uses }}</td>
+        <td class="num" data-label="For sale">{{ sp.current }}{% if sp.change %} <small class="muted">→ {{ sp.desired }}</small>{% endif %}</td>
+        <td><a class="btn small ghost" href="{{ url_for('stock_contents', key=sp.key) }}">Contents</a></td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% if not shared_on and listed_in|selectattr('change')|list %}<p class="hint">Arrows show what each listing would be set to with <a href="{{ url_for('stock_page') }}">Stock across shops</a> switched on.</p>{% endif %}
+</section>
+{% endif %}
+
 {% if listings %}
 {% if variations %}
 <section class="card" id="variations">
@@ -103,6 +122,7 @@
   </form>
 </section>
 {% endif %}
+
 
 <section class="card">
   <h2>eBay listings <small class="muted">({{ listings|length }} across relists)</small></h2>

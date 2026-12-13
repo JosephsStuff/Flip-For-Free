@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}{{ shop }} · Other shops{% endblock %}
+{% block mainclass %}wide{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{{ url_for('shops_settings') }}">← Other shops</a></p>
+<h1>{{ shop }}</h1>
+{% set wn = shop == 'Whatnot' %}
+{% set connected = st.whatnot if wn else st.tiktok %}
+{% set page = 'whatnot_page' if wn else 'tiktok_page' %}
+
+{% if error %}<div class="flash warn">{{ error }}</div>{% endif %}
+
+<div class="cols">
+<section class="card">
+  <h2>Connection</h2>
+  {% if wn %}
+    {% if st.whatnot %}
+      <p>{{ icon('check') }} Connected. {{ count }} Whatnot listing{{ 's' if count != 1 }} linked to your inventory.
+        {% if st.whatnot_live %}<span class="tag red">Show live</span>{% endif %}</p>
+      {% if st.whatnot_last %}<p class="small muted">Orders last brought in {{ st.whatnot_last|ago }}.</p>{% endif %}
+      <form method="post"><input type="hidden" name="action" value="disconnect">
+        <button class="btn ghost danger" onclick="return confirm('Disconnect Whatnot? Your listings there stay as they are.')">Disconnect</button></form>
+    {% else %}
+      <ol class="howto">
+        <li>Sign in to Whatnot with the shop owner's account and open
+          <a href="https://www.whatnot.com/dashboard/developer?tab=tokens" target="_blank" rel="noopener">Developer → Personal access tokens ↗</a>.</li>
+        <li>Press <b>Generate new token</b>. Give it <b>read and write inventory</b> and <b>read orders</b>.</li>
+        <li>Copy the token (it starts with <code>wn_pat_</code> and is only shown once) and paste it below. It's stored
+          only in your Flip for Free database.</li>
+      </ol>
+      <form method="post" class="stack">
+        <input type="hidden" name="action" value="connect">
+        <label>Whatnot token<input name="whatnot_token" type="password" autocomplete="off" required></label>
+        <div><button class="btn">Connect Whatnot</button></div>
+      </form>
+    {% endif %}
+  {% else %}
+    {% if st.tiktok %}
+      <p>{{ icon('check') }} Connected to <b>{{ st.tiktok_shop or 'your shop' }}</b>. {{ count }} TikTok listing{{ 's' if count != 1 }} linked to your inventory.</p>
+      {% if st.tiktok_last %}<p class="small muted">Orders last brought in {{ st.tiktok_last|ago }}.</p>{% endif %}
+      <div class="row">
+        <a class="btn ghost" href="{{ url_for('tiktok_authorise') }}">Authorise again</a>
+        <form method="post"><input type="hidden" name="action" value="disconnect">
+          <button class="btn ghost danger" onclick="return confirm('Disconnect TikTok Shop? Your products there stay as they are.')">Disconnect</button></form>
+      </div>
+    {% else %}
+      <ol class="howto">
+        <li>Sign up at <a href="https://partner.tiktokshop.com/account/sign-up" target="_blank" rel="noopener">TikTok Shop Partner Center ↗</a>
+          (UK and everywhere outside the US). If "Seller in-house developer" isn't allowed, register as an <b>App developer</b> with your business details.</li>
+        <li>In <b>App &amp; Service</b>, create a <b>Custom app</b>. Turn the API on and ask for the product, inventory,
+          order, finance and return permissions.</li>
+        <li>Set its redirect URL to <code>{{ callback }}</code></li>
+        <li>Copy the app's <b>App key</b>, <b>App secret</b> and <b>Service ID</b> below, then press <b>Authorise on TikTok Shop</b>.</li>
+      </ol>
+      <form method="post" class="stack">
+        <input type="hidden" name="action" value="app">
+        <label>App key<input name="tiktok_app_key" value="{{ st.tiktok_app_key }}" autocomplete="off" required></label>
+        <label>App secret{% if st.tiktok_app %} <small class="muted">(saved; leave blank to keep it)</small>{% endif %}<input name="tiktok_app_secret" type="password" autocomplete="off" {{ '' if st.tiktok_app else 'required' }}></label>
+        <label>Service ID<input name="tiktok_service_id" value="{{ st.tiktok_service_id }}" autocomplete="off" required></label>
+        <div><button class="btn ghost">Save app details</button></div>
+      </form>
+      {% if st.tiktok_app %}<p><a class="btn" href="{{ url_for('tiktok_authorise') }}">Authorise on TikTok Shop</a></p>{% endif %}
+    {% endif %}
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Fees</h2>
+  {% if wn %}
+  <p class="muted small">Whatnot's orders don't include its fees, so Flip works them out from these rates (Whatnot UK's
+    published rates by default). Change them if your category's commission is different.</p>
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="fees">
+    <div class="grid2">
+      <label>Commission (% of the sold price)<input name="whatnot_commission_pct" inputmode="decimal" value="{{ st.fees.whatnot_commission_pct }}"></label>
+      <label>Payment processing (% of what the buyer paid)<input name="whatnot_processing_pct" inputmode="decimal" value="{{ st.fees.whatnot_processing_pct }}"></label>
+      <label>Fee per order ({{ cur|trim }})<input name="whatnot_fixed_fee" inputmode="decimal" value="{{ st.fees.whatnot_fixed_fee }}"></label>
+      <label>VAT on fees (%)<input name="whatnot_vat_pct" inputmode="decimal" value="{{ st.fees.whatnot_vat_pct }}"></label>
+    </div>
+    <div><button class="btn ghost">Save rates</button></div>
+  </form>
+  {% else %}
+  <p class="muted small">TikTok's real fees are read from each order's statement once TikTok settles it. Until then
+    they're estimated at this rate.</p>
+  <form method="post" class="row" style="align-items:flex-end">
+    <input type="hidden" name="action" value="fee">
+    <label style="flex:1">Estimated fees (% of what the buyer paid)<input name="tiktok_fee_pct" inputmode="decimal" value="{{ st.tiktok_fee_pct }}"></label>
+    <button class="btn ghost">Save</button>
+  </form>
+  {% endif %}
+</section>
+</div>
+
+{% if connected %}
+<section class="card">
+  <div class="cardhead"><h2>Link your {{ shop }} listings</h2>
+    <a class="btn ghost" href="{{ url_for(page, load=1) }}">{{ 'Reload' if listings else 'Load my' }} {{ shop }} listings</a></div>
+  <p class="muted small">Pick the inventory item each listing sells. Sales then come in linked to it, and its stock is
+    kept in step with your other shops. A bundle? Link it to one item here, then set all its contents on
+    <a href="{{ url_for('stock_page', show='all') }}">Stock across shops</a>. Type <code>-</code> to unlink.</p>
+  {% if listings %}
+  <form method="post">
+    <input type="hidden" name="action" value="link">
+    <div class="tablewrap"><table class="data stack-sm fit">
+      <thead><tr><th>{{ shop }} listing</th><th class="num">Qty</th><th class="num">Price</th><th>Inventory item</th></tr></thead>
+      <tbody>{% for x in listings %}
+        <tr><td class="title">{% if x.url %}<a href="{{ x.url }}" target="_blank" rel="noopener">{{ x.title }} ↗</a>{% else %}{{ x.title }}{% endif %}
+            {% if x.sku %}<small class="muted">SKU {{ x.sku }}</small>{% endif %}</td>
+          <td class="num" data-label="Qty">{{ x.quantity }}</td>
+          <td class="num" data-label="Price">{{ '%.2f'|format(x.price) }} {{ x.currency or '' }}</td>
+          <td data-label="Inventory item">{% if x.linked_item %}<input name="item_{{ x.external_id }}" list="itemList" placeholder="#{{ x.linked_item }} {{ x.linked_name }}" aria-label="Inventory item" style="width:100%">
+              <small class="muted">Linked: <a href="{{ url_for('item_detail', item_id=x.linked_item) }}">{{ x.linked_name }}</a></small>
+            {% else %}<input name="item_{{ x.external_id }}" list="itemList" value="{{ x.suggest }}" placeholder="Not linked" aria-label="Inventory item" style="width:100%">
+              {% if x.suggest %}<small class="muted">Suggested from the title: check it</small>{% endif %}{% endif %}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <div class="row between" style="margin-top:var(--s-3)"><p class="hint" style="margin:0">Blank leaves a listing as it is.</p>
+      <button class="btn">Save links</button></div>
+  </form>
+  <datalist id="itemList">{% for c in choices %}<option value="#{{ c.id }} {{ c.title }}">{{ c.left }} left</option>{% endfor %}</datalist>
+  {% elif linked %}
+  <table class="data compact"><tbody>{% for x in linked %}
+    <tr><td>{% if x.url %}<a href="{{ x.url }}" target="_blank" rel="noopener">{{ x.title }} ↗</a>{% else %}{{ x.title }}{% endif %}
+      {% if x.held %}<span class="tag">Held for {{ x.held }}</span>{% endif %}</td>
+      <td class="num">{{ x.quantity }}</td>
+      <td>{% if x.linked_item %}<a href="{{ url_for('item_detail', item_id=x.linked_item) }}">{{ x.linked_name }}</a>{% endif %}</td></tr>
+  {% endfor %}</tbody></table>
+  {% endif %}
+</section>
+
+{% set raw = st.whatnot_raw if wn else st.tiktok_raw %}
+{% if raw %}
+<details class="card"><summary>Troubleshooting: first replies from {{ shop }}</summary>
+  <p class="small muted">{{ shop }}'s API is new and can change. If something looks wrong, these samples help fix it
+    quickly. They can include buyer usernames, so check before sharing.</p>
+  {% for k, v in raw.items() %}<p class="small"><b>{{ k }}</b></p><pre class="small" style="white-space:pre-wrap; overflow-wrap:anywhere">{{ v }}</pre>{% endfor %}
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}

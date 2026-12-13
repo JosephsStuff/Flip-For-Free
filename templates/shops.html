@@ -3,7 +3,7 @@
 {% block content %}
 <p class="crumbs"><a href="{{ url_for('settings_page') }}">← Settings</a></p>
 <h1>Other shops</h1>
-<p class="muted">Connect CardTrader and Shopify to list items there, bring their orders in as sales, and keep stock
+<p class="muted">Connect CardTrader, Shopify, Whatnot and TikTok Shop to list items or link listings there, bring their orders in as sales, and keep stock
   in step with eBay. Vinted, Depop and Facebook don't allow this for normal sellers, so use "Copy to Vinted" on an item
   for those.</p>
 
@@ -62,13 +62,38 @@
   </section>
 </div>
 
+<div class="cols">
+  <section class="card">
+    <h2>Whatnot</h2>
+    {% if social.whatnot %}<p>{{ icon('check') }} Connected. {{ counts.get('Whatnot', 0) }} listing{{ 's' if counts.get('Whatnot', 0) != 1 }} linked.
+      {% if social.whatnot_live %}<span class="tag red">Show live</span>{% endif %}</p>
+    {% else %}<p class="muted">Bring Whatnot orders in as sales (with Whatnot's fees), and keep stock in step, live
+      shows included. Needs a personal access token from Whatnot.</p>{% endif %}
+    <a class="btn {{ 'ghost' if social.whatnot }}" href="{{ url_for('whatnot_page') }}">{{ 'Manage Whatnot' if social.whatnot else 'Connect Whatnot' }}</a>
+  </section>
+  <section class="card">
+    <h2>TikTok Shop</h2>
+    {% if social.tiktok %}<p>{{ icon('check') }} Connected to <b>{{ social.tiktok_shop or 'your shop' }}</b>. {{ counts.get('TikTok Shop', 0) }} listing{{ 's' if counts.get('TikTok Shop', 0) != 1 }} linked.</p>
+    {% else %}<p class="muted">Bring TikTok Shop orders in as sales (with TikTok's fees) and keep stock in step. Needs
+      your own app in TikTok Shop Partner Center. TikTok Shop UK doesn't allow most used items.</p>{% endif %}
+    <a class="btn {{ 'ghost' if social.tiktok }}" href="{{ url_for('tiktok_page') }}">{{ 'Manage TikTok Shop' if social.tiktok else 'Connect TikTok Shop' }}</a>
+  </section>
+</div>
+
+<section class="card">
+  <div class="cardhead"><h2>Stock across shops</h2><a class="btn {{ 'ghost' if shared_on }}" href="{{ url_for('stock_page') }}">{{ 'Open' if shared_on else 'Check and switch on' }}</a></div>
+  <p>{% if shared_on %}{{ icon('check') }} <b>On.</b> Every few minutes Flip brings new sales in from every shop and
+    sets every listing to what's left, bundles included.{% else %}One count per item, shared by every listing on every
+    shop, with bundles. Check what each listing would be set to, then switch it on.{% endif %}</p>
+</section>
+
 <section class="card">
   <h2>Keeping stock in step</h2>
   <form method="post" class="stack">
     <input type="hidden" name="action" value="prefs">
     <label class="check"><input type="checkbox" name="stock_sync_auto" value="1" {{ 'checked' if c.stock_sync_auto }}>
       When something sells on eBay, CardTrader or Shopify, take it off the item's listings on the other shops
-      automatically (checked at every sync)</label>
+      automatically (checked at every sync){% if shared_on %}. <small class="muted">Not used while Stock across shops is on.</small>{% endif %}</label>
     <div class="grid2">
       <label>Shopify payment fee (%) <small class="muted">e.g. your Shopify Payments rate; used for profit</small>
         <input name="shopify_fee_pct" inputmode="decimal" value="{{ c.shopify_fee_pct }}"></label>
@@ -78,7 +103,7 @@
       European Central Bank's daily rate.</p>
     <div><button class="btn">Save</button></div>
   </form>
-  {% if c.cardtrader or c.shopify %}
+  {% if c.cardtrader or c.shopify or social.whatnot or social.tiktok %}
   <form method="post" class="row" style="margin-top:var(--s-4); align-items:center">
     <input type="hidden" name="action" value="sync"><button class="btn ghost">Sync shops now</button>
     <span class="muted small">{% if c.last_sync %}Last synced {{ c.last_sync|d }}: {{ c.last_result }}{% else %}Not synced yet. It also runs with every eBay sync.{% endif %}</span>

@@ -9,6 +9,7 @@
     <p class="muted">Everything you've bought: what it cost, where it's stored and whether it's listed. Active eBay listings are added automatically.</p>
   </div>
   <div class="row">
+    <a class="btn ghost" href="{{ url_for('stock_page') }}">Stock across shops</a>
     <a class="btn ghost" href="{{ url_for('import_page') }}">Import CSV</a>
     <button class="btn" onclick="document.getElementById('addItem').hidden=false; document.getElementById('addTitle').focus()">+ Add stock</button>
   </div>

@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Stock across shops · Flip for Free{% endblock %}
+{% block mainclass %}wide{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>Stock across shops</h1>
+    <p class="muted">One count per item, shared by every listing on every shop. Each listing's quantity is worked out
+      from what's left of the items it contains, so a sale anywhere (a bundle too) brings every other listing down to
+      match.</p>
+  </div>
+  <div class="row">
+    <a class="btn ghost" href="{{ url_for('shops_settings') }}">Connect shops</a>
+    <form method="post"><input type="hidden" name="action" value="check"><button class="btn ghost">Check for sales now</button></form>
+  </div>
+</div>
+
+{% if st.shared_stock != 'on' %}
+<div class="flash warn">
+  <b>Shared stock is off.</b> Nothing below has been sent anywhere. Check each listing's new quantity first: if an
+  item's count in Flip is wrong, fix it on the item (or press "Leave alone") before you switch this on.
+</div>
+{% endif %}
+
+<nav class="tabs">
+  <a href="?show=changes" class="{{ 'on' if show == 'changes' }}">To change<span class="count">{{ counts.changes }}</span></a>
+  <a href="?show=ok" class="{{ 'on' if show == 'ok' }}">In step<span class="count">{{ counts.ok }}</span></a>
+  <a href="?show=left" class="{{ 'on' if show == 'left' }}">Not managed<span class="count">{{ counts.left }}</span></a>
+  <a href="?show=all" class="{{ 'on' if show == 'all' }}">All<span class="count">{{ counts.all }}</span></a>
+</nav>
+
+<section class="card">
+  {% if points %}
+  <form method="post" id="applyForm">
+    <input type="hidden" name="action" value="apply">
+  </form>
+  <div class="tablewrap"><table class="data stack-sm fit stocktable">
+    <thead><tr><th class="cb">{% if show == 'changes' %}<input type="checkbox" checked onclick="document.querySelectorAll('.pick').forEach(c=>c.checked=this.checked)" aria-label="Select all">{% endif %}</th>
+      <th>Listing</th><th>Shop</th><th>Contains</th><th class="num">Now</th><th class="num">Should be</th><th></th></tr></thead>
+    <tbody>{% for sp in points %}
+      <tr>
+        <td class="cb">{% if show == 'changes' and sp.change %}<input class="pick" type="checkbox" name="key" value="{{ sp.key }}" form="applyForm" checked aria-label="Change this one">{% endif %}</td>
+        <td class="title">{% if sp.url %}<a href="{{ sp.url }}" target="_blank" rel="noopener">{{ sp.title }} ↗</a>{% else %}{{ sp.title }}{% endif %}
+          {% if sp.held_show %}<span class="tag wrap" title="Kept off your other shops until the show ends">Held for {{ sp.held_title }}</span>{% endif %}
+          {% if sp.reason %}<br><small class="muted">{{ sp.reason }}</small>{% endif %}</td>
+        <td class="shop" data-label="Shop">{{ sp.channel }}</td>
+        <td class="contains" data-label="Contains">{% for p in sp.parts %}<div class="small">{% if p.qty > 1 %}{{ p.qty }} × {% endif %}<a href="{{ url_for('item_detail', item_id=p.item_id) }}">{{ p.title|truncate(48) }}</a> <span class="muted">({{ p.left }} left{% if p.held and not sp.held_show %}, {{ p.held }} held{% endif %})</span></div>{% else %}<span class="muted small">—</span>{% endfor %}</td>
+        <td class="num now" data-label="Now">{{ sp.current }}</td>
+        <td class="num want {{ 'neg' if sp.change and sp.desired < sp.current else ('pos' if sp.change else '') }}" data-label="Should be">{{ sp.desired if sp.desired is not none else '—' }}</td>
+        <td class="nowrap acts"><a class="btn small ghost" href="{{ url_for('stock_contents', key=sp.key) }}">{{ 'Contents' if sp.explicit else 'Set contents' }}</a>
+          <form method="post" class="inline"><input type="hidden" name="key" value="{{ sp.key }}">
+            {% if sp.managed %}<button class="btn small ghost" name="action" value="leave" title="Flip won't change this listing">Leave alone</button>
+            {% else %}<button class="btn small ghost" name="action" value="manage">Manage</button>{% endif %}</form></td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% if show == 'changes' %}
+  <div class="row between" style="margin-top:var(--s-3)">
+    <p class="hint" style="margin:0">Sends the ticked changes to each shop now.{% if st.stock_zero_ebay != 'end' %} eBay listings that reach 0 stay live at 0 (out of stock).{% endif %}</p>
+    <button class="btn" form="applyForm" onclick="return confirm('Change these listings on your shops now?')">Apply changes</button>
+  </div>{% endif %}
+  {% else %}
+    <p class="muted">{% if show == 'changes' %}Every listing is in step with your stock.{% else %}Nothing here.{% endif %}</p>
+  {% endif %}
+</section>
+
+<div class="cols">
+<section class="card">
+  <h2>Settings</h2>
+  <form method="post" class="stack">
+    <input type="hidden" name="action" value="settings">
+    <label class="check"><input type="checkbox" name="shared_stock" value="on" {{ 'checked' if st.shared_stock == 'on' }}>
+      <span><b>Keep every shop in step automatically.</b> Every few minutes Flip brings new sales in from every connected
+      shop and sets each listing to what's left. (Replaces "take the sold quantity off the other shops".)</span></label>
+    <label>Check for new sales every
+      <select name="quick_check_minutes">{% for m in (1, 2, 5, 10, 15, 30) %}<option value="{{ m }}" {{ 'selected' if (st.quick_check_minutes or '5')|int == m }}>{{ m }} minute{{ 's' if m > 1 }}</option>{% endfor %}</select></label>
+    <label>When an eBay listing has none left
+      <select name="stock_zero_ebay">
+        <option value="keep" {{ 'selected' if st.stock_zero_ebay != 'end' }}>Keep it live at 0 (keeps watchers and sales history)</option>
+        <option value="end" {{ 'selected' if st.stock_zero_ebay == 'end' }}>End it</option>
+      </select></label>
+    <label class="check"><input type="checkbox" name="whatnot_show_hold" value="1" {{ 'checked' if st.whatnot_show_hold != '0' }}>
+      <span>Hold stock for Whatnot shows: items in a live show, or one starting within a day, are taken off your other
+      shops until the show ends. While a show is live Flip checks every minute.</span></label>
+    <p class="hint">Keeping it live at 0 needs eBay's "Out-of-stock control" (Seller Hub → Selling preferences). If it's
+      off, Flip ends the listing instead and tells you. Returned items only go back into stock once you press "Returned item checked" on the sale.</p>
+    <div><button class="btn">Save</button></div>
+  </form>
+  {% if quick.last %}<p class="small muted">Last check {{ quick.last|ago }}: {{ quick.message }}</p>
+  {% elif st.quick_check_at %}<p class="small muted">Last check {{ st.quick_check_at|ago }}.</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>Recent changes</h2>
+  {% if log %}<table class="data compact">
+    <tbody>{% for l in log %}<tr><td class="small nowrap">{{ l.at|ago }}</td><td class="small">{{ l.channel }}: {{ l.title|truncate(50) }}</td>
+      <td class="small nowrap">{{ l.old_qty }} → {{ l.new_qty }}</td><td class="small {{ 'neg' if 'fail' in (l.result or '') }}">{{ l.result }}</td></tr>{% endfor %}</tbody>
+  </table>{% else %}<p class="muted">Nothing changed yet.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

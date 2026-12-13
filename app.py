@@ -613,6 +613,32 @@ def _apply_listing_rule(conn, legacy, bulk_id, unit_cost):
                     WHERE legacy_item_id=?""", (bulk_id, unit_cost, unit_cost, legacy))
 
 
+@app.route("/sales/<path:line_id>/back-in-stock", methods=["POST"])
+@login_required
+def sale_back_in_stock(line_id):
+    """A returned item you've checked counts as stock again (the sale and its refund stay as they are)."""
+    conn = connect()
+    try:
+        row = conn.execute("SELECT line_item_id, item_id FROM sales WHERE line_item_id=?", (line_id,)).fetchone()
+        if not row:
+            abort(404)
+        undo = bool(request.form.get("undo"))
+        with write_lock():
+            conn.execute("UPDATE sales SET back_in_stock=? WHERE line_item_id=?", (0 if undo else 1, line_id))
+            for r in conn.execute("SELECT item_id FROM sale_components WHERE line_item_id=?", (line_id,)).fetchall() \
+                    or ([row] if row["item_id"] else []):
+                db.add_event(conn, r["item_id"], "restocked",
+                             ("Return undone" if undo else "Returned item checked: back in stock") + f" (line {line_id})")
+            conn.commit()
+        import stock
+        if stock.enabled():
+            stock.run(conn, "return")
+    finally:
+        conn.close()
+    flash("Undone." if undo else "Back in stock. Your shops' listings are updated with the next stock check.", "ok")
+    return redirect(url_for("sale_detail", line_id=line_id))
+
+
 @app.route("/sales/assign", methods=["POST"])
 @login_required
 def sales_assign():
@@ -1357,6 +1383,22 @@ def auto_sync_loop():
         time.sleep(60)
 
 
+def quick_check_loop():
+    """Shared stock: check every shop for new sales every few minutes (every minute while a Whatnot show is live)."""
+    time.sleep(90)
+    while True:
+        try:
+            if db_ready() and not app.config["DEMO"] and stock.enabled():
+                last = Settings().get("quick_check_at")
+                age = ((datetime.now(timezone.utc) - datetime.fromisoformat(last.replace("Z", "+00:00")))
+                       .total_seconds() if last else 10 ** 9)
+                if age >= stock.quick_interval_minutes() * 60 - 10:
+                    stock.quick_check()
+        except Exception as e:  # noqa: BLE001
+            _background_error("Quick sales check", e)
+        time.sleep(30)
+
+
 def alerts_loop():
     """Check for urgent update alerts every 3 hours (much more often than the daily version check)."""
     time.sleep(60)
@@ -1429,6 +1471,10 @@ import crosslist  # noqa: E402  copy listings to Vinted by hand; keep eBay in st
 crosslist.register(app)
 import stores  # noqa: E402  CardTrader and Shopify: listing, order import, stock in step
 stores.register(app)
+import social  # noqa: E402  Whatnot and TikTok Shop: connect, link, orders, show holds
+social.register(app)
+import stock  # noqa: E402  shared stock across every shop, bundles, quick sales check
+stock.register(app)
 
 LOCAL_ADDRS = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
 # In Docker, requests from your own computer arrive from Docker's own network, not 127.0.0.1.
@@ -1558,6 +1604,7 @@ def main():
                       PERMANENT_SESSION_LIFETIME=timedelta(days=7))
     threading.Thread(target=auto_sync_loop, daemon=True).start()
     threading.Thread(target=automation_loop, daemon=True).start()
+    threading.Thread(target=quick_check_loop, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
     threading.Thread(target=alerts_loop, daemon=True).start()
 
