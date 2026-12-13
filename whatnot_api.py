@@ -26,6 +26,25 @@ class WhatnotError(Exception):
         self.status = status
 
 
+def _reason(r) -> str:
+    """Whatnot's own error message, if it sent one."""
+    try:
+        d = r.json()
+    except ValueError:
+        return (r.text or "")[:160]
+    if isinstance(d, dict):
+        for k in ("message", "error_description", "error", "detail"):
+            v = d.get(k)
+            if isinstance(v, str) and v:
+                return v[:160]
+            if isinstance(v, dict) and v.get("message"):
+                return str(v["message"])[:160]
+        errs = d.get("errors")
+        if isinstance(errs, list) and errs and isinstance(errs[0], dict):
+            return str(errs[0].get("message") or errs[0])[:160]
+    return ""
+
+
 def amount(m) -> tuple[float, str | None]:
     """{'amount': '12.50', 'currency': 'GBP'} -> (12.5, 'GBP')."""
     if not isinstance(m, dict):
@@ -36,9 +55,17 @@ def amount(m) -> tuple[float, str | None]:
         return 0.0, m.get("currency")
 
 
+def clean_token(token) -> str:
+    """Tidy a pasted token: spaces, line breaks, quotes, and a leading 'Bearer '."""
+    t = "".join((token or "").split()).strip("'\"")
+    if t.lower().startswith("bearer"):
+        t = t[6:]
+    return t
+
+
 class WhatnotClient:
     def __init__(self, token: str, keep_raw=None):
-        self.token = (token or "").strip()
+        self.token = clean_token(token)
         self.keep_raw = keep_raw          # callable(path, data) to keep a sample reply
 
     def _req(self, method, path, params=None, body=None, _retry=2):
@@ -50,12 +77,17 @@ class WhatnotClient:
         if r.status_code == 429 and _retry:
             time.sleep(min(float(r.headers.get("Retry-After") or 1), 10))
             return self._req(method, path, params, body, _retry - 1)
+        why = _reason(r)
         if r.status_code == 401:
-            raise WhatnotError("Whatnot didn't accept the token. Make a new one in Whatnot's developer dashboard "
-                               "and connect again.", 401)
+            hint = ""
+            if not self.token.startswith("wn_"):
+                hint = " It doesn't look like a Whatnot token (they start with wn_pat_tk_): copy the whole token again."
+            raise WhatnotError(f"Whatnot didn't accept the token{f' ({why})' if why else ''}.{hint} Check it hasn't "
+                               "expired or been revoked, or make a new one in Whatnot's developer dashboard and "
+                               "connect again.", 401)
         if r.status_code == 403:
-            raise WhatnotError("The Whatnot token doesn't have permission for this. Make a token with read and "
-                               "write inventory and read orders.", 403)
+            raise WhatnotError(f"The Whatnot token doesn't have permission for this{f' ({why})' if why else ''}. "
+                               "Make a token with read and write inventory and read orders.", 403)
         if r.status_code >= 400 and r.status_code != 207:
             raise WhatnotError(f"Whatnot said {r.status_code}: {r.text[:300]}", r.status_code)
         try:

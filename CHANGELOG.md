@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.5
+- Whatnot: a pasted token is tidied (spaces, line breaks, quotes or 'Bearer ' are removed), and if Whatnot
+  refuses it, Flip now shows Whatnot's own reason.
+
 ## 2026.12.4
 - Stock across shops (Inventory → Stock across shops): one count per item, shared by every listing on every shop.
   Each listing's quantity is worked out from what's left of the items it contains, so a sale anywhere brings every

@@ -413,7 +413,8 @@ def register(app):
                 act = request.form.get("action")
                 try:
                     if act == "connect":
-                        tok = (request.form.get("whatnot_token") or "").strip()
+                        from whatnot_api import clean_token
+                        tok = clean_token(request.form.get("whatnot_token"))
                         WhatnotClient(tok).check()
                         s.set_many({"whatnot_token": tok, "whatnot_last_raw": None})
                         flash("Whatnot connected. Now link your Whatnot listings to your inventory below.", "ok")

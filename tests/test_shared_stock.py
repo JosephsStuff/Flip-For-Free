@@ -220,3 +220,20 @@ def test_back_in_stock(client, conn, shop):
     assert stock.stock_left(conn)[shop["c"]]["left"] == 1
     assert client.post("/sales/M-r/back-in-stock").status_code == 302
     assert stock.stock_left(conn)[shop["c"]]["left"] == 2
+
+
+def test_whatnot_token_tidy_and_reason(monkeypatch):
+    import whatnot_api
+
+    assert whatnot_api.clean_token(' "Bearer wn_pat_tk_ab\ncd " ') == "wn_pat_tk_abcd"
+
+    class R:
+        status_code, headers, content, text = 401, {}, b"x", ""
+
+        def json(self):
+            return {"error": {"message": "Token expired"}}
+
+    monkeypatch.setattr(whatnot_api.requests, "request", lambda *a, **k: R())
+    with pytest.raises(whatnot_api.WhatnotError) as e:
+        whatnot_api.WhatnotClient("wn_pat_tk_x").check()
+    assert "Token expired" in str(e.value)
