@@ -418,6 +418,7 @@ def sync_stores(conn) -> str:
             link_sales_to_items(conn)
         except Exception:  # noqa: BLE001
             pass
+        conn.commit()            # never leave a write open: the settings below use their own connection
         propagate_recent_sales(conn)
     for e in errs:
         with write_lock():

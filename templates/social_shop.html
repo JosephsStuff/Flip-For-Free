@@ -94,12 +94,15 @@
 {% if connected %}
 <section class="card">
   <div class="cardhead"><h2>Link your {{ shop }} listings</h2>
-    <a class="btn ghost" href="{{ url_for(page, load=1) }}">{{ 'Reload' if listings else 'Load my' }} {{ shop }} listings</a></div>
+    <a class="btn ghost" href="{{ url_for(page, load='fresh' if listings else 1, slots=1 if slots else None) }}">{{ 'Reload' if listings else 'Load my' }} {{ shop }} listings</a></div>
+  {% if wn %}<p class="small muted">{% if slots %}Showing your shows' auction slots ("1st item", "2nd item"…) too.
+    <a href="{{ url_for(page, load=1) }}">Hide them</a>{% else %}Your shows' numbered auction slots ("1st item", "2nd item"…) are hidden, so
+    loading is quick. <a href="{{ url_for(page, load=1, slots=1) }}">Show them</a>{% endif %}</p>{% endif %}
   <p class="muted small">Pick the inventory item each listing sells. Sales then come in linked to it, and its stock is
     kept in step with your other shops. A bundle? Link it to one item here, then set all its contents on
     <a href="{{ url_for('stock_page', show='all') }}">Stock across shops</a>. Type <code>-</code> to unlink.</p>
   {% if listings %}
-  <form method="post">
+  <form method="post" action="{{ url_for(page, load=1, slots=1 if slots else None) }}">
     <input type="hidden" name="action" value="link">
     <div class="tablewrap"><table class="data stack-sm fit">
       <thead><tr><th>{{ shop }} listing</th><th class="num">Qty</th><th class="num">Price</th><th>Inventory item</th></tr></thead>

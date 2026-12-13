@@ -358,8 +358,11 @@ def record_bundle_sales(conn) -> int:
     contents = explicit_contents(conn)
     if not contents:
         return 0
-    cl_by_ext = {(r["channel"], str(r["external_id"])): r["id"]
-                 for r in conn.execute("SELECT id, channel, external_id FROM channel_listings")}
+    cl_by_ext = {}
+    for r in conn.execute("SELECT id, channel, external_id, inventory_item_id FROM channel_listings"):
+        cl_by_ext[(r["channel"], str(r["external_id"]))] = r["id"]
+        if r["channel"] == "Whatnot" and r["inventory_item_id"]:
+            cl_by_ext.setdefault((r["channel"], f"product:{r['inventory_item_id']}"), r["id"])
     since = min((c["since"] or "") for comps in contents.values() for c in comps)
     rows = [dict(r) for r in conn.execute(
         """SELECT * FROM sales s WHERE sold_at >= ? AND COALESCE(status, '') <> 'cancelled'

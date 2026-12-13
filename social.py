@@ -12,6 +12,7 @@ orders every few minutes instead (every minute while a Whatnot show is live).
 """
 import difflib
 import json
+import re
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
@@ -140,6 +141,12 @@ def import_whatnot(conn, client, since_iso: str) -> int:
             share = price / total_items
             fee = whatnot_fee(price, shipping * share, tax * share, n == 0)
             vid = str(it.get("variant_id") or "")
+            pid = str(it.get("product_id") or "")
+            if not vid and pid:          # auction slots have no variant: find the listing by its product
+                row = conn.execute("SELECT external_id FROM channel_listings WHERE channel='Whatnot' AND "
+                                   "inventory_item_id=? AND status <> 'unlinked'", (pid,)).fetchone()
+                vid = row["external_id"] if row else ""
+            sku = vid or (f"product:{pid}" if pid else None)
             title = (it.get("purchased_item") or {}).get("title") or "Whatnot sale"
             fmt = (o.get("transaction_type") or "").replace("_", " ")
             new += stores._upsert_sale(conn, {
@@ -147,7 +154,7 @@ def import_whatnot(conn, client, since_iso: str) -> int:
                 "item_price": fx.to_home(price, cur), "delivery_charged": fx.to_home(shipping, scur) if n == 0 else 0.0,
                 "manual_fees": fx.to_home(fee, cur), "channel": "Whatnot",
                 "sold_at": o.get("created_at") or now_iso(), "item_id": _link(conn, "Whatnot", vid) if vid else None,
-                "status": status, "source": "whatnot", "sku": vid or None,
+                "status": status, "source": "whatnot", "sku": sku,
                 "notes": f"Whatnot order {oid}" + (f" ({fmt})" if fmt else "") +
                          ". Fees worked out from Whatnot's rates in Settings → Other shops → Whatnot."})
     return new
@@ -322,10 +329,32 @@ def _suggest(title, choices):
     return best if score >= 0.6 else None
 
 
-def whatnot_listings(client) -> list[dict]:
+SHOW_SLOT = re.compile(r"^\s*\d+\s*(st|nd|rd|th)\s+item\s*$", re.I)
+_CACHE = {}
+
+
+def is_show_slot(title) -> bool:
+    """Whatnot shows make a placeholder product per auction slot ('1st item', '2nd item'...)."""
+    return bool(SHOW_SLOT.match(title or ""))
+
+
+def cached(channel, fetch, fresh=False, ttl=600):
+    hit = _CACHE.get(channel)
+    if hit and not fresh and time.time() - hit[0] < ttl:
+        return hit[1]
+    data = fetch()
+    _CACHE[channel] = (time.time(), data)
+    return data
+
+
+def whatnot_listings(client, include_slots=False) -> list[dict]:
+    from concurrent.futures import ThreadPoolExecutor
+    products = [p for p in client.products() if include_slots or not is_show_slot(p.get("title"))]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        variants = list(pool.map(lambda p: client.variants(p["id"]), products))
     out = []
-    for p in client.products():
-        for v in client.variants(p["id"]):
+    for p, vs in zip(products, variants):
+        for v in vs:
             opts = ", ".join(f"{o.get('name')}: {o.get('value')}" for o in v.get("selected_options") or [])
             price, cur = amount(v.get("price"))
             out.append({"external_id": str(v.get("id")), "product_id": str(p.get("id")),
@@ -383,6 +412,9 @@ def save_links(conn, channel, listings, form) -> int:
                                 price, currency, url, status, updated_at, channel, external_id, created_at)
                                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""", (*vals, channel, ext, now_iso()))
             add_event(conn, iid, channel.lower().replace(" ", ""), f"Linked to {channel} listing '{x['title'][:60]}'")
+            src = {"Whatnot": "whatnot", "TikTok Shop": "tiktok"}[channel]
+            conn.execute("UPDATE sales SET item_id=? WHERE source=? AND item_id IS NULL AND sku IN (?, ?)",
+                         (iid, src, ext, f"product:{x['product_id']}"))
             n += 1
         conn.commit()
     return n
@@ -426,24 +458,26 @@ def register(app):
                                     else "" for k in WN_DEFAULTS})
                         flash("Whatnot fee rates saved. They're used for new Whatnot sales.", "ok")
                     elif act == "link":
-                        client = whatnot_client()
-                        listings = whatnot_listings(client)
+                        slots = bool(request.args.get("slots"))
+                        listings = cached(f"Whatnot{slots}", lambda: whatnot_listings(whatnot_client(), slots))
                         n = save_links(conn, "Whatnot", listings, request.form)
                         flash(f"{n} Whatnot listing(s) linked.", "ok")
                 except WhatnotError as e:
                     flash(str(e), "warn")
-                return redirect(url_for("whatnot_page", load=request.args.get("load")))
+                return redirect(url_for("whatnot_page", load=request.args.get("load"), slots=request.args.get("slots")))
             st, listings, error = status(), [], None
+            slots = bool(request.args.get("slots"))
             if st["whatnot"] and request.args.get("load"):
                 try:
-                    listings = whatnot_listings(whatnot_client())
+                    listings = cached(f"Whatnot{slots}", lambda: whatnot_listings(whatnot_client(), slots),
+                                      fresh=request.args.get("load") == "fresh")
                     refresh_quantities(conn, "Whatnot", listings)
                 except WhatnotError as e:
                     error = str(e)
             ctx = _link_ctx(conn, "Whatnot", listings)
         finally:
             conn.close()
-        return render_template("social_shop.html", shop="Whatnot", st=st, error=error, **ctx)
+        return render_template("social_shop.html", shop="Whatnot", st=st, error=error, slots=slots, **ctx)
 
     @app.route("/settings/shops/tiktok", methods=["GET", "POST"])
     @login_required
@@ -471,7 +505,7 @@ def register(app):
                         s.set("tiktok_fee_pct", parse_float(request.form.get("tiktok_fee_pct")) or "")
                         flash("Saved.", "ok")
                     elif act == "link":
-                        listings = tiktok_listings(tiktok_client())
+                        listings = cached("TikTok", lambda: tiktok_listings(tiktok_client()))
                         n = save_links(conn, "TikTok Shop", listings, request.form)
                         flash(f"{n} TikTok Shop listing(s) linked.", "ok")
                 except TikTokError as e:
@@ -480,7 +514,8 @@ def register(app):
             st, listings, error = status(), [], None
             if st["tiktok"] and request.args.get("load"):
                 try:
-                    listings = tiktok_listings(tiktok_client())
+                    listings = cached("TikTok", lambda: tiktok_listings(tiktok_client()),
+                                      fresh=request.args.get("load") == "fresh")
                     refresh_quantities(conn, "TikTok Shop", listings)
                 except TikTokError as e:
                     error = str(e)

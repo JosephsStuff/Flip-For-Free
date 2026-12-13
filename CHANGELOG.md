@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.6
+- Whatnot: loading your listings is quick now. Your shows' numbered auction slots ("1st item", "2nd item"…) are
+  hidden unless you ask for them, and the rest load side by side and are remembered for 10 minutes.
+- Whatnot auction sales (which have no variant) are matched to the listing by its product, and linking a listing
+  also links its earlier Whatnot sales.
+- Fixed "Other shops failed: database is locked" after bringing new sales in from another shop.
+
 ## 2026.12.5
 - Whatnot: a pasted token is tidied (spaces, line breaks, quotes or 'Bearer ' are removed), and if Whatnot
   refuses it, Flip now shows Whatnot's own reason.

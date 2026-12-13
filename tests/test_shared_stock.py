@@ -237,3 +237,42 @@ def test_whatnot_token_tidy_and_reason(monkeypatch):
     with pytest.raises(whatnot_api.WhatnotError) as e:
         whatnot_api.WhatnotClient("wn_pat_tk_x").check()
     assert "Token expired" in str(e.value)
+
+
+class FakeWNAuction(FakeWNOrders):
+    def order_items(self, oid):
+        return [{"id": "902", "variant_id": None, "product_id": "612322132", "quantity": 1,
+                 "unit_price": {"amount": "1", "currency": "GBP"}, "purchased_item": {"title": "2nd item"}}]
+
+
+def test_whatnot_auction_sale_links_by_product(conn, shop):
+    conn.execute("UPDATE channel_listings SET inventory_item_id='612322132' WHERE external_id='wv-a'")
+    conn.commit()
+    social.import_whatnot(conn, FakeWNAuction(), "2026-12-01T00:00:00Z")
+    s = conn.execute("SELECT item_id, sku FROM sales WHERE line_item_id='WN-902'").fetchone()
+    assert (s["item_id"], s["sku"]) == (shop["a"], "wv-a")
+
+
+def test_linking_later_links_earlier_sales(conn, shop):
+    social.import_whatnot(conn, FakeWNAuction(), "2026-12-01T00:00:00Z")
+    assert conn.execute("SELECT sku FROM sales WHERE line_item_id='WN-902'").fetchone()[0] == "product:612322132"
+    x = {"external_id": "v-new", "product_id": "612322132", "warehouse_id": None, "title": "2nd item",
+         "quantity": 1, "price": 1.0, "currency": "GBP", "url": None}
+    assert social.save_links(conn, "Whatnot", [x], {"item_v-new": f"#{shop['c']}"}) == 1
+    assert conn.execute("SELECT item_id FROM sales WHERE line_item_id='WN-902'").fetchone()[0] == shop["c"]
+
+
+def test_show_slots_are_hidden():
+    assert social.is_show_slot("1st item") and social.is_show_slot("43rd item") and social.is_show_slot(" 2nd Item ")
+    assert not social.is_show_slot("Grading Prep Pack - 50 Toploaders")
+
+    class C:
+        def products(self):
+            return iter([{"id": "1", "title": "1st item"}, {"id": "2", "title": "Chase Card Pack"}])
+
+        def variants(self, pid):
+            return [{"id": f"v{pid}", "price": {"amount": "5", "currency": "GBP"},
+                     "inventory": {"available_quantity": 3}, "selected_options": []}]
+
+    assert [x["external_id"] for x in social.whatnot_listings(C())] == ["v2"]
+    assert len(social.whatnot_listings(C(), include_slots=True)) == 2
